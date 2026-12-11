@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (must start with v)'
+        required: true
+        default: 'v0.1.0-test.1'
 
 permissions:
   contents: read
@@ -39,7 +44,7 @@ jobs:
           retention-days: 30
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: build-apk
     runs-on: ubuntu-latest
     permissions:
@@ -55,14 +60,21 @@ jobs:
           find dist -name '*.apk' -exec cp {} out/ \;
           ls -l out
       - name: Publish test build
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Test build ${{ github.ref_name }} (debug, not for store)"
-          body: |
-            Debug test build of the Agenda app, built automatically from ${{ github.sha }}.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          APP: Agenda
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/*.apk --clobber
+          else
+            gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" \
+              --title "Test build $TAG - $APP (debug, not for store)" \
+              --notes "Debug test build of $APP, built automatically from $GITHUB_SHA.
 
-            - This is a test build, not a store release.
-            - Debug-signed: install it on a phone by allowing installs from unknown sources.
-          files: out/*.apk
-          prerelease: true
-          fail_on_unmatched_files: true
+          - This is a test build, not a store release.
+          - Debug-signed: on the phone allow installs from unknown sources.
+          - Install by opening the .apk file on the phone." \
+              --prerelease
+          fi
