@@ -30,10 +30,13 @@
 
 ## التثبيت
 
-1. من الموبايل افتح لينك التحميل:
-   https://github.com/matef-hub/agenda/releases/download/v0.1.0-test.1/app-debug.apk
-2. اسمح بالتثبيت من مصدر غير معروف لما يطلبه منك.
-3. افتح الملف واضغط تثبيت.
+1. من الموبايل افتح صفحة الإصدار التجريبي:
+   https://github.com/matef-hub/agenda/releases/tag/v0.1.0-test.2
+2. نزّل ملف الـ APK اللي يناسب موبايلك (الملف بقى مقسوم حسب نوع المعالج، فحجم التحميل حوالي 50 ميجا بدل 177):
+   - `app-arm64-v8a-debug.apk`: أي موبايل حديث (من حوالي 2017) — ده اللي هتحتاجه في الغالب.
+   - `app-armeabi-v7a-debug.apk`: موبايلات قديمة 32-بت.
+3. اسمح بالتثبيت من مصدر غير معروف لما يطلبه منك.
+4. افتح الملف واضغط تثبيت.
 
 > النسخة المنشورة حاليًا **نسخة تجريبية** للتجربة والملاحظات، مش نسخة متجر.
 
@@ -54,3 +57,4 @@
 ---
 
 <sub>Judicial Agenda is an Arabic daily agenda for Egyptian lawyers: sessions, powers of attorney, court papers and administrative work, with local storage and an offline-first design.</sub>
+
