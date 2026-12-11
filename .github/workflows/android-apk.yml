@@ -63,13 +63,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          GH_REPO: ${{ github.repository }}
           APP: Agenda
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/*.apk --clobber
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/*.apk --repo "$GH_REPO" --clobber
           else
-            gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" \
+            gh release create "$TAG" out/*.apk --repo "$GH_REPO" --target "$GITHUB_SHA" \
               --title "Test build $TAG - $APP (debug, not for store)" \
               --notes "Debug test build of $APP, built automatically from $GITHUB_SHA.
 
