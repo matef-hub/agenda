@@ -1,0 +1,44 @@
+name: Screenshots (web)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Build for web
+        run: |
+          flutter pub get
+          flutter build web --release
+
+      - name: Capture screenshots in a headless browser
+        run: |
+          set -euxo pipefail
+          npm init -y >/dev/null 2>&1 || true
+          npm i playwright@1.49.0 >/dev/null 2>&1
+          npx playwright install --with-deps chromium
+          (cd build/web && python3 -m http.server 8080 >/tmp/server.log 2>&1 &)
+          sleep 5
+          node .github/scripts/shots.mjs
+
+      - name: Publish screenshots
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: screenshots-web
+          name: Screenshots (web build)
+          body: Screenshots of the web build of the app, captured in a headless browser.
+          files: shots/*.png
+          prerelease: true
