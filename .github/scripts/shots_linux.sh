@@ -47,8 +47,8 @@ shot() { import -window root -crop "${W}x${H}+0+0" +repage "$OUT/$1.png"; md5sum
 
 shot 01-home
 
-# One case, opened from its card.
-xdotool mousemove $((W / 2)) $((H * 45 / 100)) click 1
+# One case, opened from its card in the daily list.
+xdotool mousemove 250 500 click 1
 sleep 4
 shot 02-session
 xdotool key Escape
@@ -63,19 +63,3 @@ for x in 346 246 153 45; do
   i=$((i + 1))
 done
 
-# And once more by dragging the page view, in case a chip tap missed.
-i=1
-for n in 1 2 3; do
-  xdotool mousemove $((W * 85 / 100)) $((H / 2)) mousedown 1
-  for step in 75 65 55 45 35 25 20; do
-    xdotool mousemove $((W * step / 100)) $((H / 2))
-    sleep 0.05
-  done
-  xdotool mouseup 1
-  sleep 4
-  shot "drag$i"
-  i=$((i + 1))
-done
-
-kill $APP_PID || true
-ls -l "$OUT"
