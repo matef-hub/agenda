@@ -1,0 +1,41 @@
+name: Screenshots (linux desktop)
+
+# Fallback used when the Android emulator cannot boot on the runner (no KVM).
+# Builds the same Flutter app for Linux, runs it in a phone-sized window under
+# Xvfb, seeds the same sample database, and captures the real screens.
+on:
+  workflow_dispatch:
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK, Xvfb and capture tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-dev ninja-build clang cmake pkg-config libblkid-dev xvfb imagemagick xdotool >/dev/null
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Build for Linux
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+          flutter build linux --release
+
+      - name: Run in a phone-sized window and capture
+        run: bash .github/scripts/shots_linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agenda-screenshots-linux
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 30
