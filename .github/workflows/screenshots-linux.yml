@@ -28,7 +28,9 @@ jobs:
         run: |
           flutter config --enable-linux-desktop
           flutter pub get
-          flutter build linux --release
+          # The lock screen would cover every screenshot, so this build opens
+          # straight on the app. The flag defaults to off in normal builds.
+          flutter build linux --release --dart-define=DISABLE_APP_LOCK=true
 
       - name: Run in a phone-sized window and capture
         run: bash .github/scripts/shots_linux.sh

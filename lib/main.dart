@@ -36,10 +36,13 @@ Future<void> main() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
+  // Allows the screenshot build to open straight on the app instead of the
+  // lock screen. Off unless the build passes --dart-define=DISABLE_APP_LOCK=true.
+  const disableLock = bool.fromEnvironment('DISABLE_APP_LOCK');
   runApp(
     MultiProvider(
       providers: [ChangeNotifierProvider(create: (_) => SessionProvider())],
-      child: const MyApp(),
+      child: MyApp(enableLock: !disableLock),
     ),
   );
 }
