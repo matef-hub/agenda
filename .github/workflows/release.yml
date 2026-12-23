@@ -1,0 +1,212 @@
+name: Release APK
+
+# Builds the signed release APK (one file for every phone), captures real
+# screenshots from the app on an emulator, and publishes the GitHub Release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, must start with v (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Write the signing config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AGENDA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.AGENDA_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AGENDA_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AGENDA_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "AGENDA_KEYSTORE_BASE64 secret is missing: refusing to build an unsigned release" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/agenda-release.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=agenda-release.jks
+          EOF
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build the signed release APK
+        run: flutter build apk --release
+
+      - name: Verify the APK is really signed
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/certs.txt
+          grep -q "CN=Mohamed Atef" /tmp/certs.txt
+          if grep -qi "CN=Android Debug" /tmp/certs.txt; then
+            echo "APK is debug-signed, refusing to publish" >&2
+            exit 1
+          fi
+          VERSION=$(sed -n 's/^version: *//p' pubspec.yaml | head -1 | cut -d+ -f1)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp "$APK" "/tmp/agenda-$VERSION.apk"
+          sha256sum "/tmp/agenda-$VERSION.apk" | tee /tmp/sha256.txt
+          ls -l "/tmp/agenda-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agenda-release-apk
+          path: /tmp/agenda-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agenda-signing-info
+          path: /tmp/sha256.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  screenshots:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agenda-release-apk
+          path: apk
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Run the emulator and capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: APK="$(ls apk/*.apk | head -1)" bash .github/scripts/shots.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agenda-screenshots
+          path: shots/*.png
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: [build, screenshots]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agenda-release-apk
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agenda-screenshots
+          path: shots
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agenda-signing-info
+          path: info
+
+      - name: Put the screenshots in the repo
+        run: |
+          set -euo pipefail
+          mkdir -p docs/screenshots
+          cp shots/*.png docs/screenshots/
+          git config user.name "matef-hub"
+          git config user.email "moateflaw@gmail.com"
+          git add docs/screenshots
+          if git diff --cached --quiet; then
+            echo "screenshots unchanged"
+          else
+            git commit -m "Screenshots: capture the app on an emulator"
+            git push
+          fi
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/*.apk | head -1)
+          VERSION=$(basename "$APK" .apk | sed 's/^agenda-//')
+          SHA=$(cut -d' ' -f1 info/sha256.txt)
+          NOTES=/tmp/notes.md
+          {
+            echo "## الجلسات $VERSION"
+            echo
+            echo "أول نسخة موقّعة من تطبيق الجلسات — ملف واحد يتركب على أي موبايل أندرويد، مش مقسوم حسب نوع المعالج."
+            echo
+            echo "- الإصدار: \`$VERSION\`"
+            echo "- حجم الملف: $(du -h "$APK" | cut -f1) ($(stat -c %s "$APK") بايت)"
+            echo "- أقل أندرويد: 6.0 (API 23)"
+            echo "- التوقيع: مفتاح إصدار خاص بالتطبيق (مش مفتاح الديبج)"
+            echo "- الشهادة موقّعة باسم: Mohamed Atef / ATEFLAW"
+            echo
+            echo "### SHA-256 للملف"
+            echo
+            echo '```'
+            echo "$SHA  $(basename "$APK")"
+            echo '```'
+            echo
+            echo "### الصلاحيات"
+            echo
+            echo "الإنترنت، وقراءة التقويم والكتابة عليه — وبس. مفيش وصول للتليفون ولا للمعرض ولا للموقع."
+            echo
+            echo "### ليه أندرويد بيحذّر عند التثبيت"
+            echo
+            echo "التطبيق مش على Google Play، فالأندرويد بيقول «مصدر غير معروف». ده طبيعي لأي برنامج بيتحمّل من بره المتجر. الملف موقّع بمفتاح ثابت، والبصمة فوق تقدر تتأكد منها."
+            echo
+            echo "### التثبيت"
+            echo
+            echo "1. نزّل ملف الـ APK من هنا."
+            echo "2. افتح الملف، ولو طلب منك السماح بالتثبيت من مصدر غير معروف، اسمح للمرة دي."
+            echo "3. اضغط تثبيت."
+          } > "$NOTES"
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$GH_REPO" --clobber
+            gh release edit "$TAG" --repo "$GH_REPO" --title "الجلسات $VERSION" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$APK" --repo "$GH_REPO" --target "$GITHUB_SHA" \
+              --title "الجلسات $VERSION" --notes-file "$NOTES"
+          fi
+          gh release view "$TAG" --repo "$GH_REPO" --json url,assets
