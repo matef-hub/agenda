@@ -1,3 +1,4 @@
+import '../../../../core/theme/reading_size.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -136,6 +137,29 @@ class SettingsScreen extends StatelessWidget {
     appBar: AppBar(title: const ArabicText('الإعدادات')),
     body: ListView(
       children: [
+        ValueListenableBuilder<int>(
+          valueListenable: ReadingSize.index,
+          builder: (ctx, selected, _) => ListTile(
+            leading: const Icon(Icons.text_fields),
+            title: const ArabicText('حجم الخط'),
+            trailing: DropdownButton<int>(
+              value: selected,
+              items: [
+                for (var i = 0; i < ReadingSize.labels.length; i++)
+                  DropdownMenuItem(value: i, child: ArabicText(ReadingSize.labels[i])),
+              ],
+              onChanged: (size) async {
+                if (size == null) return;
+                try {
+                  await ReadingSize.save(size);
+                } catch (_) {
+                  if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: ArabicText('تعذر حفظ حجم الخط')));
+                }
+              },
+            ),
+          ),
+        ),
         const ListTile(
           leading: Icon(Icons.code),
           title: ArabicText('برمجة أ/ محمد عاطف'),

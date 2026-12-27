@@ -135,19 +135,19 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('المحكمة / الدائرة', skipOffstage: false),
+          find.text('الدعوى والمحكمة', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('الموكل / الخصم', skipOffstage: false),
+          find.text('الموكل والخصم', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('القرار / السابقة', skipOffstage: false),
+          find.text('القرار', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('رقم ١٢٣٤ لسنة ٢٠٢٦', skipOffstage: false),
+          find.text('٢٠٢٦ / ١٢٣٤', skipOffstage: false),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

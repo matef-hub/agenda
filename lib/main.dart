@@ -1,3 +1,4 @@
+import 'core/theme/reading_size.dart';
 import 'core/utils/agenda_localizations.dart';
 import 'core/widgets/app_lock.dart';
 import 'core/security/backup_reminder.dart';
@@ -39,6 +40,7 @@ Future<void> main() async {
   // Allows the screenshot build to open straight on the app instead of the
   // lock screen. Off unless the build passes --dart-define=DISABLE_APP_LOCK=true.
   const disableLock = bool.fromEnvironment('DISABLE_APP_LOCK');
+  await ReadingSize.load();
   runApp(
     MultiProvider(
       providers: [ChangeNotifierProvider(create: (_) => SessionProvider())],
@@ -60,7 +62,15 @@ class MyApp extends StatelessWidget {
       locale: const Locale('ar', 'EG'),
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        child: enableLock ? AppLock(child: child!) : child!,
+        child: ValueListenableBuilder<int>(
+          valueListenable: ReadingSize.index,
+          child: enableLock ? AppLock(child: child!) : child!,
+          builder: (ctx, size, content) => MediaQuery(
+            data: MediaQuery.of(ctx).copyWith(textScaler: ReadingScaler(
+              MediaQuery.textScalerOf(ctx), ReadingSize.factors[size])),
+            child: content!,
+          ),
+        ),
       ),
       supportedLocales: const [Locale('ar', 'EG')],
       localizationsDelegates: const [
@@ -91,14 +101,15 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
   int _backupRequest = 0;
 
   final List<String> _titles = [
-    'الجلسات اليومية',
+    'الجلسات',
     'التوكيلات',
-    'أوراق المحضرين',
-    'الأعمال الإدارية',
+    'المحضرين',
+    'أعمال إدارية',
   ];
 
-  final List<Widget> _screens = [
-    const DailyScheduleScreen(),
+  final _rollKey = GlobalKey<DailyScheduleScreenState>();
+  late final List<Widget> _screens = [
+    DailyScheduleScreen(key: _rollKey, embedded: true),
     const PowersOfAttorneyScreen(),
     const BailiffsScreen(),
     const AdminWorkScreen(),
@@ -138,7 +149,7 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: AppColors.paperCream,
+      backgroundColor: const Color(0xfffcfbf8),
       body: SafeArea(
         child: Column(
           children: [
@@ -218,14 +229,16 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
   /// الهيدر النقي - بدون أزرار، فقط عنوان ومؤشرات تنقل خفية
   Widget _buildMinimalistHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              TextButton.icon(
-                icon: const Icon(Icons.settings_outlined),
-                label: const ArabicText('الإعدادات'),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(children: [
+        Row(children: [
+          const Expanded(child: ArabicText('الأجندة القضائية', style: TextStyle(
+            fontFamily: 'Amiri', fontSize: 21, height: 1.25,
+            fontWeight: FontWeight.bold, color: AppColors.primaryOlive))),
+          const Icon(Icons.balance, color: Color(0xff987b2c), size: 23),
+          const SizedBox(width: 18),
+          IconButton(tooltip: 'الإعدادات', color: AppColors.primaryOlive,
+            icon: const Icon(Icons.settings_outlined, size: 22),
                 onPressed: () async {
                   await Navigator.push(
                     context,
@@ -253,64 +266,38 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
                   }
                 },
               ),
-              // الخط الذهبي الأيسر
-              Container(
-                width: 3,
-                height: 32,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [AppColors.secondaryGold, AppColors.primaryOlive],
-                  ),
-                  borderRadius: BorderRadius.circular(2),
+          if (_currentIndex == 0) ...[
+            Container(width: 1, height: 18, color: AppColors.secondaryGold),
+            RollExportMenu(onSelected: (value) => _rollKey.currentState?.exportRoll(value)),
+          ],
+        ]),
+        Row(children: [
+          for (var i = 0; i < _titles.length; i++) ...[
+            if (i > 0) Container(width: 1, height: 17, color: const Color(0xffc3c2a8)),
+            Expanded(flex: i == 3 ? 12 : 10, child: Semantics(
+              selected: _currentIndex == i, button: true,
+              child: InkWell(onTap: () => _navigateToPage(i),
+                child: Container(
+                  alignment: Alignment.center,
+                  constraints: const BoxConstraints(minHeight: 40),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(
+                    width: 2, color: _currentIndex == i ? AppColors.primaryOlive : Colors.transparent))),
+                  child: ArabicText(_titles[i], textAlign: TextAlign.center, style: TextStyle(
+                    fontSize: 12, height: 1.25, color: AppColors.primaryOlive,
+                    fontWeight: _currentIndex == i ? FontWeight.bold : FontWeight.w500)),
                 ),
               ),
-              const SizedBox(width: 12),
-              // العنوان بخط أميري
-              Expanded(
-                child: ArabicText(
-                  'الأجندة القضائية',
-                  style: const TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 28,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primaryOlive,
-                    height: 1.2,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: List.generate(
-                _titles.length,
-                (index) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: ChoiceChip(
-                    label: ArabicText(
-                      _titles[index],
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    selected: _currentIndex == index,
-                    onSelected: (_) => _navigateToPage(index),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+            )),
+          ],
+        ]),
+      ]),
     );
   }
 
   /// مؤشر الصفحات السفلي (خط ذهبي رفيع)
   Widget _buildPageIndicator() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Container(
         width: 60,
         height: 2,

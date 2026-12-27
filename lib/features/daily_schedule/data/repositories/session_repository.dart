@@ -244,7 +244,9 @@ class SessionRepository {
       final target = anchor.caseId;
       final source = selected.caseId;
       if (target == null || source == null || selected.id == null ||
-          (target == source) != separate) throw StateError('Invalid selection');
+          (target == source) != separate) {
+        throw StateError('Invalid selection');
+      }
       final current = await txn.query('sessions', where: 'id = ? AND case_id = ?',
         whereArgs: [anchor.id, target]);
       final rows = await txn.query('sessions', where: 'case_id = ?', whereArgs: [source]);

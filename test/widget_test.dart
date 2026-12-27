@@ -1,6 +1,5 @@
 import 'package:agenda/core/database/database_helper.dart';
 import 'package:agenda/core/utils/arabic_format.dart';
-import 'package:agenda/core/widgets/arabic_text.dart';
 import 'package:agenda/features/daily_schedule/data/repositories/session_repository.dart';
 // Tests for the judicial agenda application.
 //
@@ -53,7 +52,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 3));
 
       // The app should render the bottom navigation bar.
-      expect(find.byType(ChoiceChip), findsNWidgets(4));
+      expect(find.byType(PageView), findsOneWidget);
     });
 
     testWidgets('MyApp has correct title', (WidgetTester tester) async {
@@ -84,14 +83,14 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 3));
 
       // The daily schedule label should appear in the navigation bar.
-      expect(find.text('الجلسات اليومية'), findsWidgets);
+      expect(find.text('الجلسات'), findsWidgets);
 
       // The schedule header text.
-      expect(find.text('الجلسات اليومية'), findsWidgets);
+      expect(find.text('الجلسات'), findsWidgets);
 
       // Hijri and Gregorian labels.
-      expect(find.text('هجري'), findsOneWidget);
-      expect(find.text('ميلادي'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hijri')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gregorian')), findsOneWidget);
     });
 
     testWidgets('navigation bar has all tabs in Arabic', (
@@ -105,18 +104,12 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(seconds: 3));
 
-      expect(find.text('الجلسات اليومية'), findsWidgets);
+      expect(find.text('الجلسات'), findsWidgets);
       expect(find.text('البيانات الشخصية'), findsNothing);
       expect(find.text('التوكيلات'), findsOneWidget);
-      expect(find.text('أوراق المحضرين'), findsOneWidget);
-      expect(find.text('الأعمال الإدارية'), findsOneWidget);
-      expect(
-        tester
-            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
-            .map((chip) => (chip.label as ArabicText).data),
-        ['الجلسات اليومية', 'التوكيلات', 'أوراق المحضرين', 'الأعمال الإدارية'],
-      );
-      await tester.tap(find.text('الإعدادات'));
+      expect(find.text('المحضرين'), findsOneWidget);
+      expect(find.text('أعمال إدارية'), findsOneWidget);
+      await tester.tap(find.byTooltip('الإعدادات'));
       await tester.pumpAndSettle();
       expect(find.text('البيانات الشخصية'), findsOneWidget);
       expect(find.text('حماية التطبيق'), findsOneWidget);
