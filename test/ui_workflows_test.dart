@@ -1,3 +1,6 @@
+import 'package:agenda/features/powers_of_attorney/presentation/screens/powers_of_attorney_screen.dart';
+import 'package:agenda/features/bailiffs/presentation/screens/bailiffs_screen.dart';
+import 'package:agenda/features/admin_work/presentation/screens/admin_work_screen.dart';
 import 'package:agenda/core/theme/reading_size.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:agenda/core/widgets/app_lock.dart';
@@ -303,6 +306,84 @@ void main() {
     expect(localizations.formatDecimal(1234), '١٢٣٤');
   });
 
+  testWidgets('Office registers share a centered add button and compact editors', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(340, 610);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = DatabaseHelper.forTesting(inMemoryDatabasePath);
+    await tester.runAsync(() async {
+      await db.insert('powers_of_attorney', {
+        'created_at': '2026-11-02',
+        'client_name': 'أحمد منصور', 'poa_number': '102 أ', 'poa_type': 'عام قضايا',
+        'notarization_office': 'الرمل', 'poa_date': '2026-11-02',
+      });
+      await db.insert('bailiff_papers', {
+        'created_at': '2026-11-02',
+        'client_name': 'سامح علي', 'reference_number': '137', 'bailiffs_office': 'المنتزه',
+        'status': 'تم التسليم', 'delivery_date': '2026-11-02', 'hearing_date': '2026-12-12',
+      });
+      await db.insert('admin_notes', {
+        'created_at': '2026-11-02',
+        'title': 'استلام شهادة', 'content': 'محكمة شرق الإسكندرية', 'note_date': '2026-11-02',
+      });
+    });
+    for (final page in [
+      PowersOfAttorneyScreen(database: db),
+      BailiffsScreen(database: db),
+      AdminWorkScreen(database: db),
+    ]) {
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(key: key, child: host(page)));
+      await waitFor(tester, () => find.byTooltip('حذف').evaluate().isNotEmpty);
+      final button = find.byWidgetPredicate((w) => w is FilledButton);
+      expect(tester.getCenter(button).dx, closeTo(170, 1));
+      expect(tester.getCenter(button).dy, greaterThan(550));
+      Future<void> capture(String name) async {
+        expect(tester.takeException(), isNull);
+        final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          final file = File('build/review/table-${page.runtimeType}-$name.png');
+          await file.parent.create(recursive: true);
+          await file.writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+      await capture('list');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await capture('editor');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 245);
+      await tester.pumpAndSettle();
+      expect(find.text('حفظ').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('إلغاء'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    }
+    await tester.runAsync(db.close);
+  });
+
+  testWidgets('A temporary loss of focus keeps the draft visible without a lock', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => AppLock(child: child!),
+      home: const Scaffold(body: TextField()),
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'مذكرة دفاع');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('مذكرة دفاع'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('مذكرة دفاع'), findsOneWidget);
+  });
+
   testWidgets(
     'Admin work supports validated create, edit, completion, search and delete',
     (tester) async {
@@ -312,37 +393,14 @@ void main() {
       });
       await tester.pumpWidget(
         host(
-          RecordTableScreen(
-            database: db,
-            table: 'admin_notes',
-            title: 'الأعمال الإدارية',
-            singular: 'عمل إداري',
-            empty: 'لا توجد أعمال',
-            completion: true,
-            fields: const [
-              RecordField('title', 'العنوان', required: true),
-              RecordField('content', 'التفاصيل', required: true),
-              RecordField(
-                'note_date',
-                'موعد العمل',
-                date: true,
-                required: true,
-              ),
-            ],
-            headers: const ['التفاصيل', 'الموعد', 'الحالة'],
-            columns: const [
-              ['title', 'content'],
-              ['note_date'],
-              ['is_completed'],
-            ],
-          ),
+          AdminWorkScreen(database: db),
         ),
       );
       await waitFor(
         tester,
         () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
       );
-      await tester.tap(find.byType(FloatingActionButton));
+      await tester.tap(find.text('إضافة عمل إداري'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
@@ -356,7 +414,6 @@ void main() {
             find.byType(RecordEditorDialog).evaluate().isEmpty &&
             find.byType(LinearProgressIndicator).evaluate().isEmpty,
       );
-      debugDumpApp();
       expect(find.text('مهمة ١٢٣', skipOffstage: false), findsOneWidget);
       final original = (await tester.runAsync(
         () => db.queryAll('admin_notes'),
@@ -553,8 +610,18 @@ void main() {
       );
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
-      expect(find.text('private-content'), findsNothing);
+      expect(find.text('private-content'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('private-content'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      // Hidden/paused suppress frames. Inspect the first visible frame before resume.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.text('private-content'), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('private-content'), findsNothing);

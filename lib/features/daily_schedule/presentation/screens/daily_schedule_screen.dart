@@ -1,3 +1,4 @@
+import '../../../../core/widgets/daybook_add_bar.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../data/repositories/schedule_export.dart';
 import 'package:agenda/core/widgets/arabic_text.dart';
@@ -361,17 +362,11 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
           const SizedBox(height: 10),
         ],
       )),
-      bottomNavigationBar: SafeArea(top: false, child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => AddEditSessionScreen(initialDate: day, repository: p.repository))),
-            style: FilledButton.styleFrom(backgroundColor: ink, minimumSize: const Size(146,40),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-            icon: const Icon(Icons.add, color: AppColors.secondaryGoldLight),
-            label: const ArabicText('جلسة جديدة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold))),
-        ]),
-      )),
+      bottomNavigationBar: DaybookAddBar(
+        label: 'جلسة جديدة',
+        onPressed: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => AddEditSessionScreen(initialDate: day, repository: p.repository))),
+      ),
     );
   }
 
