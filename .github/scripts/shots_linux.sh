@@ -47,11 +47,17 @@ shot() { import -window root -crop "${W}x${H}+0+0" +repage "$OUT/$1.png"; md5sum
 
 shot 01-home
 
-# The four sections of the shell: the bottom navigation bar, right to left (RTL).
-i=1
-for x in 376 269 161 54; do
-  xdotool mousemove "$x" $((H - 38)) click 1
-  sleep 5
-  shot "0$((i + 1))-tab$i"
+# The four shell sections live in a horizontal page view: drag it three times
+# to reach التوكيلات، المحضرين، أعمال إدارية.
+i=2
+for step in 1 2 3; do
+  xdotool mousemove 380 470 mousedown 1
+  for x in 340 300 260 220 180 140 100 60; do
+    xdotool mousemove "$x" 470
+    sleep 0.06
+  done
+  xdotool mouseup 1
+  sleep 6
+  shot "0$i-section$step"
   i=$((i + 1))
 done
