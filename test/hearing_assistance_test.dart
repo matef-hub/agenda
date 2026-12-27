@@ -482,6 +482,7 @@ void main() {
     await tester.pumpWidget(host(Scaffold(body: Builder(builder: (context) =>
       TextButton(onPressed: () => showDecision(context, provider, provider.sessions.single),
         child: const Text('تسجيل القرار'))))));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تسجيل القرار'));
     await waitFor(tester, () => find.text('حفظ القرار').evaluate().isNotEmpty);
     await tester.enterText(find.byType(TextField).first, 'حكم برفض الدعوى');
