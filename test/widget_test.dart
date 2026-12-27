@@ -521,7 +521,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 3));
 
       // Tap the FAB to open the add session screen.
-      final fab = find.byType(FloatingActionButton);
+      final fab = find.text('جلسة جديدة');
       await tester.tap(fab.first);
       await tester.pumpAndSettle(const Duration(seconds: 2));
 

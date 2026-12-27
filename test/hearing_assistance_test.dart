@@ -494,6 +494,27 @@ void main() {
     expect(provider.pendingCount, 0);
   });
 
+  testWidgets('Separate historical date and decision persist together on save', (tester) async {
+    await openForm(tester, repository);
+    await tester.enterText(field('رقم الدعوى'), '٤٠١');
+    await tester.tap(find.text('إضافة جلسة سابقة'));
+    await tester.pumpAndSettle();
+    final inputs = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await tester.enterText(inputs.first, '١٣/١٠/٢٠٢٦');
+    await tester.enterText(inputs.last, 'تأجيل لتقديم المستندات');
+    await tester.tap(find.text('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ الجلسة'));
+    await waitFor(tester, () => find.byType(AddEditSessionScreen).evaluate().isEmpty);
+    await tester.runAsync(() async {
+      final prior = (await repository.getSessionsForDate(DateTime(2026, 10, 13))).single;
+      expect(prior.decision, 'تأجيل لتقديم المستندات');
+      final history = await repository.caseHistory(prior);
+      expect(history.length, 2);
+      expect(history.first.decision, isEmpty);
+    });
+  });
+
   testWidgets('Suggestions only appear for new hearings', (tester) async {
     await openForm(tester, repository, editing: hearing().copyWith(id: 1));
     expect(find.byType(PreviousHearingLookup), findsNothing);

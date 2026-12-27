@@ -1,3 +1,4 @@
+import 'package:agenda/core/theme/reading_size.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:agenda/core/widgets/app_lock.dart';
 import 'package:agenda/core/theme/app_theme.dart';
@@ -106,6 +107,19 @@ void main() {
     }
   });
 
+  test('Reading preference survives restart and respects system size', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => ReadingSize.index.value = 1);
+    for (final i in [0, 1, 2]) {
+      await ReadingSize.save(i);
+      ReadingSize.index.value = -1;
+      await ReadingSize.load();
+      expect(ReadingSize.index.value, i);
+      final scale = ReadingScaler(const TextScaler.linear(1.25), ReadingSize.factors[i]);
+      expect(scale.scale(12), closeTo(15 * ReadingSize.factors[i], 0.01));
+    }
+  });
+
   for (final size in [
     const Size(390, 844),
     const Size(360, 640),
@@ -119,10 +133,21 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final provider = SessionProvider(
-          repository: PreviewRepository([previewSession()]),
+          repository: PreviewRepository([
+            previewSession().copyWith(clientName: 'أحمد منصور', opponentName: 'سامح علي',
+              hearingTask: 'مذكرة دفاع', courtName: 'شرق الإسكندرية', circuit: '٢٤ مدني', decision: ''),
+            previewSession().copyWith(id: 2, caseNumber: '482', courtName: 'محكمة الرمل',
+              circuit: '٣ إيجارات', clientName: 'منى عادل', opponentName: 'كريم حسن', decision: 'تأجيل للإعلان'),
+            previewSession().copyWith(id: 3, caseNumber: '876', courtName: 'غرب الإسكندرية',
+              circuit: '٧ عمال', clientName: 'عادل سالم', opponentName: 'شركة النور', decision: 'حجز للحكم'),
+            previewSession().copyWith(id: 4, caseNumber: '345', courtName: 'محكمة المنتزه',
+              circuit: '٢ أسرة', clientName: 'سارة محمود', opponentName: 'عمر نبيل', decision: ''),
+            previewSession().copyWith(id: 5, caseNumber: '210', courtName: 'الإسكندرية',
+              circuit: '٥ تجاري', clientName: 'حسن يوسف', opponentName: 'عمرو فؤاد', decision: 'للمذكرات'),
+          ]),
           autoLoad: false,
         );
-        provider.setSelectedDate(DateTime(2026, 10, 24));
+        provider.setSelectedDate(DateTime(2026, 12, 27));
         final key = GlobalKey();
         await tester.pumpWidget(
           RepaintBoundary(
