@@ -58,7 +58,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
     if (!mounted || value == null) return;
     setState(() {
       _dirty = true;
-      _priorDate = value.$1;
+      _priorDate = ArabicFormat.day(value.$1);
       _priorDecision = value.$2;
     });
   }
@@ -298,9 +298,9 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
         opponentCapacity: ArabicFormat.normalize(
           _opponentCapacityController.text.trim(),
         ),
-        previousSession: ArabicFormat.normalize(
-          _prevSessionController.text.trim(),
-        ),
+        previousSession: _prevSessionController.text == ArabicFormat.digits(widget.session?.previousSession ?? '')
+            ? widget.session?.previousSession ?? ''
+            : ArabicFormat.normalize(_prevSessionController.text.trim()),
         decision: ArabicFormat.normalize(_decisionController.text.trim()),
         notes: ArabicFormat.normalize(_notesController.text.trim()),
         sessionDate: _selectedDate,
@@ -308,15 +308,23 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       );
 
       final provider = context.read<SessionProvider>();
-      Future<int> write(bool allow) => provider.repository.saveHearing(session,
-          expectedUpdate: widget.session?.updatedAt, allowDuplicate: allow,
-          priorDate: _priorDate, priorDecision: _priorDecision);
+      bool allowCurrent = false, allowPrior = false;
       int saved;
-      try {
-        saved = await write(false);
-      } on DuplicateHearing catch (duplicate) {
-        if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
-        saved = await write(true);
+      while (true) {
+        try {
+          saved = await provider.repository.saveHearing(session,
+            expectedUpdate: widget.session?.updatedAt,
+            allowDuplicate: allowCurrent, allowPriorDuplicate: allowPrior,
+            priorDate: _priorDate, priorDecision: _priorDecision);
+          break;
+        } on DuplicateHearing catch (duplicate) {
+          if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
+          if (ArabicFormat.day(duplicate.existing.sessionDate) == _priorDate) {
+            allowPrior = true;
+          } else {
+            allowCurrent = true;
+          }
+        }
       }
       if (saved == 0) throw StateError('Missing hearing');
       await provider.loadSessions();

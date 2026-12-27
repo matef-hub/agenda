@@ -89,7 +89,7 @@ class SessionRepository {
   }
 
   Future<int> saveHearing(Session session, {bool allowDuplicate = false,
-      DateTime? expectedUpdate, DateTime? priorDate, String priorDecision = ''}) async {
+      DateTime? expectedUpdate, bool allowPriorDuplicate = false, DateTime? priorDate, String priorDecision = ''}) async {
     if (priorDate != null && (priorDecision.trim().isEmpty ||
         !ArabicFormat.day(priorDate).isBefore(ArabicFormat.day(session.sessionDate)))) {
       throw ArgumentError('أدخل قرارًا وتاريخًا أسبق من الجلسة الحالية');
@@ -106,7 +106,7 @@ class SessionRepository {
           'previous_session': '', 'hearing_task': '', 'notes': '',
           'decision': priorDecision.trim(), 'created_at': now, 'updated_at': now,
         });
-        if (!allowDuplicate) await _checkDay(txn, Session.fromMap(previous));
+        if (!allowPriorDuplicate) await _checkDay(txn, Session.fromMap(previous));
         await txn.insert('sessions', previous);
       }
       if (session.id != null) {

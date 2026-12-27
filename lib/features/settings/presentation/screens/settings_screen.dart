@@ -153,8 +153,10 @@ class SettingsScreen extends StatelessWidget {
                 try {
                   await ReadingSize.save(size);
                 } catch (_) {
-                  if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: ArabicText('تعذر حفظ حجم الخط')));
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: ArabicText('تعذر حفظ حجم الخط')));
+                  }
                 }
               },
             ),
