@@ -50,14 +50,16 @@ class SessionProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> loadSessions() async {
+  Future<void> loadSessions({bool keepRoll = false}) async {
     if (_disposed) return;
     final request = ++_request;
     final date = _selectedDate;
     final query = _query;
-    _isLoading = true;
     _errorMessage = null;
-    _notify();
+    if (!keepRoll) {
+      _isLoading = true;
+      _notify();
+    }
     try {
       final result = query.isEmpty
           ? await _repository.getSessionsForDate(date)

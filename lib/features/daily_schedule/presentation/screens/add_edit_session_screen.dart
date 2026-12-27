@@ -315,7 +315,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
     }
   }
 
-  Future<void> _selectDate(BuildContext context) async {
+  Future<void> _selectDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -455,7 +455,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     children: [
                       InkWell(
                         key: const ValueKey('hearing-date'),
-                        onTap: _isSaving ? null : () => _selectDate(context),
+                        onTap: _isSaving ? null : _selectDate,
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.symmetric(

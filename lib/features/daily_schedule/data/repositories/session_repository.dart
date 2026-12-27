@@ -112,7 +112,9 @@ class SessionRepository {
             throw ArgumentError('يجب أن تكون الجلسة بعد الجلسة السابقة');
           }
         }
-        await _syncChild(txn, session);
+        if (original.sessionDate != session.sessionDate || original.decision != session.decision) {
+          await _syncChild(txn, session);
+        }
         return txn.update('sessions', row, where: 'id = ?', whereArgs: [session.id]);
       }
       if (!allowDuplicate) await _checkDay(txn, session);
@@ -131,6 +133,14 @@ class SessionRepository {
     });
   }
 
+  // Read the actual linked date, including any correction or deletion.
+  static const _roll = '''
+    SELECT sessions.*,
+      (SELECT child.session_date FROM sessions AS child
+       WHERE child.parent_id = sessions.id) AS next_hearing
+    FROM sessions
+  ''';
+
   // جلب جميع الجلسات ليوم معين
   Future<List<Session>> getSessionsForDate(DateTime date) async {
     // استخدام نطاق تاريخي (Range Query) للاستفادة من الفهارس (Indexes)
@@ -140,9 +150,10 @@ class SessionRepository {
       ArabicFormat.shiftDay(date, 1),
     );
 
-    final List<Map<String, dynamic>> maps = await _dbHelper.queryWhere(
-      'sessions',
-      'session_date >= ? AND session_date < ?',
+    final db = await _dbHelper.database;
+    final maps = await db.rawQuery(
+      '$_roll WHERE session_date >= ? AND session_date < ? '
+      'ORDER BY session_date ASC, court_name ASC, id ASC',
       [dateStrStart, dateStrEnd],
     );
 
@@ -188,13 +199,12 @@ class SessionRepository {
       'case_number',
       'court_name',
     ];
-    final maps = await db.query(
-      'sessions',
-      orderBy: 'session_date ASC, court_name ASC, id ASC',
-      where: fields
-          .map((field) => "${_normalizedDigitsSql(field)} LIKE ? ESCAPE '\\'")
-          .join(' OR '),
-      whereArgs: fields.map((_) => '%$query%').toList(),
+    final filter = fields
+        .map((field) => "${_normalizedDigitsSql(field)} LIKE ? ESCAPE '\\'")
+        .join(' OR ');
+    final maps = await db.rawQuery(
+      '$_roll WHERE $filter ORDER BY session_date ASC, court_name ASC, id ASC',
+      fields.map((_) => '%$query%').toList(),
     );
     return maps.map(Session.fromMap).toList();
   }

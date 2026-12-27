@@ -805,6 +805,10 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
                           ],
                         ),
 
+                        if (session.nextHearing != null)
+                          Align(alignment: AlignmentDirectional.centerStart,
+                            child: ArabicText('الجلسة التالية: ${ArabicFormat.date(session.nextHearing!)}',
+                              style: const TextStyle(color: AppColors.primaryOlive))),
                         if (session.hearingTask.isNotEmpty)
                           Align(alignment: AlignmentDirectional.centerStart,
                             child: ArabicText('المطلوب: ${session.hearingTask}',

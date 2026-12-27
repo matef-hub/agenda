@@ -111,7 +111,7 @@ class _DecisionSheetState extends State<_DecisionSheet> {
         if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
         await commit(true);
       }
-      await widget.provider.loadSessions();
+      await widget.provider.loadSessions(keepRoll: true);
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) setState(() => error = 'تعذر حفظ القرار. راجع بيانات الجلسة وأعد المحاولة.');

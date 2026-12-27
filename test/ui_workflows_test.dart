@@ -205,6 +205,8 @@ void main() {
         find.text('استرجاع البيانات السابقة', skipOffstage: false),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('استخدام هذه البيانات', skipOffstage: false));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('استخدام هذه البيانات', skipOffstage: false));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

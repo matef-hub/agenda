@@ -203,6 +203,7 @@ void main() {
     expect((await repo.getSession(id))!.decision, isEmpty);
     await repo.deleteSession(existing);
     await repo.recordDecision(current, 'تأجيل للإعلان', nextDate: next, task: 'إعلان');
+    expect((await repo.getSessionsForDate(day)).single.nextHearing, next);
     final child = (await repo.following(id))!;
     expect(child.hearingTask, 'إعلان');
     expect(child.previousSession, contains('تأجيل للإعلان'));

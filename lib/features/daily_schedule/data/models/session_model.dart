@@ -6,6 +6,7 @@ class Session {
   final int? caseId;
   final int? parentId;
   final String hearingTask;
+  final DateTime? nextHearing; // Derived from the linked row, never persisted.
   final String courtName; // اسم المحكمة
   final String circuit; // الدائرة
   final String caseNumber; // رقم الدعوى
@@ -26,6 +27,7 @@ class Session {
     this.caseId,
     this.parentId,
     this.hearingTask = '',
+    this.nextHearing,
     required this.courtName,
     required this.circuit,
     required this.caseNumber,
@@ -77,6 +79,7 @@ class Session {
       id: map['id'] as int?,
       caseId: map['case_id'] as int?,
       parentId: map['parent_id'] as int?,
+      nextHearing: DateTime.tryParse(map['next_hearing'] as String? ?? ''),
       hearingTask: map['hearing_task'] as String? ?? '',
       courtName: map['court_name'] as String? ?? '',
       circuit: map['circuit'] as String? ?? '',
@@ -126,6 +129,7 @@ class Session {
       caseId: caseId,
       parentId: parentId,
       hearingTask: hearingTask ?? this.hearingTask,
+      nextHearing: nextHearing,
       courtName: courtName ?? this.courtName,
       circuit: circuit ?? this.circuit,
       caseNumber: caseNumber ?? this.caseNumber,
