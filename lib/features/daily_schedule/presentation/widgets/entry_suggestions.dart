@@ -85,6 +85,7 @@ class _EntrySuggestionsState extends State<EntrySuggestions> {
       if (_values.isNotEmpty)
         TextFieldTapRegion(child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(top: 14), // Clear the text cursor drag handle.
           child: Row(children: [
             for (final value in _values)
               Padding(

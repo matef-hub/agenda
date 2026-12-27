@@ -406,9 +406,11 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
             if (p.searchQuery.isNotEmpty)
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Expanded(child: Divider(indent: 14, endIndent: 9, height: 1, thickness: .6, color: Color(0xffc5b27b))),
-                const Icon(Icons.event_outlined, size: 12, color: gold),
-                const SizedBox(width: 4),
-                Flexible(flex: 2, fit: FlexFit.loose, child: line(ArabicFormat.date(s.sessionDate), color: gold, strong: true)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.event_outlined, size: 12, color: gold),
+                  const SizedBox(width: 4),
+                  line(ArabicFormat.date(s.sessionDate), color: gold, strong: true),
+                ]),
                 const Expanded(child: Divider(indent: 9, endIndent: 14, height: 1, thickness: .6, color: Color(0xffc5b27b))),
               ]),
             Table(columnWidths: widths, border: const TableBorder(verticalInside: rule),
