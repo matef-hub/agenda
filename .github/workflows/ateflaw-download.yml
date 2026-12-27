@@ -1,0 +1,83 @@
+name: Publish ATEFLAW download metadata
+on:
+  release:
+    types: [published, released, edited]
+  workflow_run:
+    workflows: ['Release APK']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ateflaw-download.yml']
+permissions:
+  contents: write
+concurrency:
+  group: ateflaw-download
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Read latest stable APK and publish only its metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: agenda
+          EXPECTED: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess, time
+          from pathlib import Path
+          repo, app = os.environ['GITHUB_REPOSITORY'], os.environ['APP']
+          for delay in [0, 5, 15, 30, 60]:
+              time.sleep(delay)
+              try:
+                  r = json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases/latest'], timeout=20))
+                  tag = r['tag_name']
+                  assert not r['draft'] and not r['prerelease']
+                  assert re.fullmatch(r'v?\d+\.\d+\.\d+', tag)
+                  if os.environ['GITHUB_EVENT_NAME']=='release' and os.environ['EXPECTED'] != tag:
+                      if delay < 15:
+                          continue
+                      print('Not the latest stable release')
+                      raise SystemExit(0)
+                  version = re.escape(tag.removeprefix('v'))
+                  asset, = [a for a in r['assets'] if a['state']=='uploaded' and a['size'] > 0
+                            and re.fullmatch(rf'{app}[-_]v?{version}(?:[-_]release)?\.apk',a['name'],re.I)]
+                  assert asset['browser_download_url']==f"https://github.com/{repo}/releases/download/{tag}/{asset['name']}"
+                  digest = asset.get('digest') or ''
+                  if app=='agenda':
+                      assert re.fullmatch('sha256:[0-9a-f]{64}', digest)
+                  data = dict(tag=tag, published=r['published_at'], name=asset['name'], size=asset['size'], digest=digest)
+                  Path(os.environ['RUNNER_TEMP'],'download.json').write_text(json.dumps(data,sort_keys=True)+'\n')
+                  print(data)
+                  break
+              except (AssertionError, ValueError, KeyError, subprocess.SubprocessError):
+                  print('No complete stable APK yet')
+          else:
+              raise SystemExit('Previous download preserved. Retry after upload.')
+          PY
+          branch=ateflaw-download
+          if git ls-remote --exit-code --heads origin "$branch"; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            git switch --detach FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          cp "$RUNNER_TEMP/download.json" download.json
+          git add -f download.json
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Publish current stable APK details for ateflaw.com'
+            git push origin "HEAD:refs/heads/$branch"
+          fi
