@@ -76,7 +76,8 @@ class _HolidayStatusState extends State<HolidayStatus> with WidgetsBindingObserv
             ? 'مناسبة محتملة — تحقق من القرار'
             : local.label;
         final name = useRemote ? remoteName : local.holidayName;
-        if (widget.compact && !useRemote && local.kind == EgyptDayKind.courtWorkday) {
+        if (!useRemote && (local.kind == EgyptDayKind.unconfirmed ||
+            (widget.compact && local.kind == EgyptDayKind.courtWorkday))) {
           return const SizedBox.shrink();
         }
         return Column(

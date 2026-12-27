@@ -457,6 +457,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('عطلة أسبوعية معتادة'), findsOneWidget);
     expect(find.text('يوم العمل الرسمي'), findsNothing);
+    provider.setSelectedDate(DateTime(2026, 12, 27));
+    await tester.pumpAndSettle();
+    expect(find.text('تحقق من الإجازات الرسمية'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     provider.dispose();
   });
