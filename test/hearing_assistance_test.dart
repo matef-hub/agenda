@@ -73,9 +73,8 @@ Finder field(String label) {
   if (label == 'الدائرة') return find.byType(TextFormField).at(3);
   if (label == 'اسم الموكل') return find.byType(TextFormField).at(4);
   if (label == 'اسم الخصم') return find.byType(TextFormField).at(5);
-  if (label == 'الجلسة السابقة') return find.byType(TextFormField).at(9);
-  if (label == 'القرار الحالي') return find.byType(TextFormField).at(10);
-  if (label == 'ملاحظات') return find.byType(TextFormField).at(11);
+  if (label == 'القرار الحالي') return find.byType(TextFormField).at(9);
+  if (label == 'ملاحظات') return find.byType(TextFormField).at(10);
   return find.byType(TextFormField).first;
 }
 
@@ -298,7 +297,7 @@ void main() {
         findsOneWidget,
       );
       expect(value(tester, 'القرار الحالي'), isEmpty);
-      expect(value(tester, 'الجلسة السابقة'), isEmpty);
+      expect(find.text('إضافة جلسة سابقة'), findsOneWidget);
       await tester.enterText(field('اسم الموكل'), 'موكل معدل');
       await tester.enterText(field('القرار الحالي'), 'قرار الجلسة الجديدة');
       await tester.tap(find.text('حفظ الجلسة'));
