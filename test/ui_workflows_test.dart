@@ -263,7 +263,7 @@ void main() {
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        final file = File('build/review/assisted-entry-390x844.png');
+        final file = File('build/review/table-assisted-entry-390x844.png');
         await file.parent.create(recursive: true);
         await file.writeAsBytes(bytes!.buffer.asUint8List());
         image.dispose();

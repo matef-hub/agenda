@@ -4,6 +4,7 @@ import '../../../../core/widgets/arabic_text.dart';
 import '../../data/models/session_model.dart';
 import '../../data/repositories/session_repository.dart';
 import '../providers/session_provider.dart';
+import '../widgets/entry_suggestions.dart';
 
 Future<bool> confirmDiscard(BuildContext context) async =>
     await showDialog<bool>(
@@ -40,7 +41,7 @@ Future<void> showDecision(BuildContext context, SessionProvider provider, Sessio
   try {
     final child = await provider.repository.following(session.id!);
     if (!context.mounted) return;
-    await showModalBottomSheet<void>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -48,6 +49,20 @@ Future<void> showDecision(BuildContext context, SessionProvider provider, Sessio
       enableDrag: false,
       builder: (_) => _DecisionSheet(session, child, provider),
     );
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(milliseconds: 1200),
+        content: Row(children: [
+          TweenAnimationBuilder<double>(
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 190),
+            tween: Tween(begin: 0.6, end: 1.0),
+            builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+            child: const Icon(Icons.check_circle_outline, color: Colors.white, size: 20)),
+          const SizedBox(width: 8),
+          const ArabicText('تم حفظ القرار'),
+        ]),
+      ));
+    }
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: ArabicText('تعذر فتح القرار')));
@@ -112,7 +127,7 @@ class _DecisionSheetState extends State<_DecisionSheet> {
         await commit(true);
       }
       await widget.provider.loadSessions(keepRoll: true);
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, true);
     } catch (_) {
       if (mounted) setState(() => error = 'تعذر حفظ القرار. راجع بيانات الجلسة وأعد المحاولة.');
     } finally {
@@ -123,7 +138,7 @@ class _DecisionSheetState extends State<_DecisionSheet> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    return PopScope<void>(
+    return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (popped, _) { if (!popped) close(); },
       child: SafeArea(child: SingleChildScrollView(
@@ -136,9 +151,10 @@ class _DecisionSheetState extends State<_DecisionSheet> {
           ArabicText('${s.courtName}  ${s.circuit}  ${s.clientName}'),
           if (s.hearingTask.isNotEmpty) ArabicText('المطلوب اليوم: ${s.hearingTask}'),
           const SizedBox(height: 12),
-          TextField(controller: decision, autofocus: true, enabled: !busy,
+          EntrySuggestions(repository: widget.provider.repository, field: EntryField.decision,
+            controller: decision, child: TextField(controller: decision, autofocus: true, enabled: !busy,
             minLines: 2, maxLines: 6, decoration: const InputDecoration(
-              labelText: 'القرار الصادر', border: OutlineInputBorder())),
+              labelText: 'القرار الصادر', border: OutlineInputBorder()))),
           if (widget.child != null)
             ListTile(contentPadding: EdgeInsets.zero,
               title: ArabicText('الموعد المسجل: ${ArabicFormat.date(widget.child!.sessionDate)}'),
@@ -151,8 +167,9 @@ class _DecisionSheetState extends State<_DecisionSheet> {
               if (date != null) IconButton(tooltip: 'إزالة الموعد', icon: const Icon(Icons.clear),
                 onPressed: busy ? null : () => setState(() => date = null)),
             ]),
-          if (date != null) TextField(controller: task, enabled: !busy, maxLines: 2,
-            decoration: const InputDecoration(labelText: 'المطلوب بالجلسة القادمة (اختياري)')),
+          if (date != null) EntrySuggestions(repository: widget.provider.repository,
+            field: EntryField.task, controller: task, child: TextField(controller: task, enabled: !busy, maxLines: 2,
+            decoration: const InputDecoration(labelText: 'المطلوب بالجلسة القادمة (اختياري)'))),
           if (error != null) ArabicText(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           const SizedBox(height: 12),
           FilledButton(onPressed: busy ? null : save, child: const ArabicText('حفظ القرار')),

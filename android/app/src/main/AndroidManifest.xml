@@ -6,7 +6,7 @@
         android:label="الأجندة القضائية"
         android:allowBackup="false"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/agenda_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"

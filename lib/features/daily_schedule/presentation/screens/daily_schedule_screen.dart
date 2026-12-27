@@ -268,13 +268,17 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
               icon: const Icon(Icons.arrow_back_ios, size: 16, color: gold)),
             Expanded(child: InkWell(onTap: () => _pickDate(p), child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(children: [
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(day), tween: Tween(begin: .45, end: 1.0),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 170),
+                builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+                child: Column(children: [
                 ArabicText(dates.first, key: const ValueKey('gregorian'), textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 17, height: 1.45, color: ink, fontWeight: FontWeight.bold)),
                 ArabicText(dates.last, key: const ValueKey('hijri'), textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: Color(0xff626656), height: 1.4)),
                 HolidayStatus(date: day, compact: true),
-              ]),
+              ])),
             ))),
             IconButton(tooltip: 'اليوم التالي', onPressed: () => _changeDate(1,p),
               icon: const Icon(Icons.arrow_forward_ios, size: 16, color: gold)),
@@ -357,7 +361,14 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
                       color: Colors.white, fontWeight: FontWeight.bold, height: 1.4, fontSize: 12))),
               ])],
             ),
-            for (final session in sessions) _row(session, p),
+            for (final session in sessions)
+              TweenAnimationBuilder<double>(
+                key: ValueKey((session.id, day, p.searchQuery, p.filter)),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
+                tween: Tween(begin: .55, end: 1.0),
+                builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+                child: _row(session, p),
+              ),
           ],
           const SizedBox(height: 10),
         ],
@@ -392,7 +403,14 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
         child: Container(
           decoration: const BoxDecoration(border: Border(left: rule, right: rule, bottom: rule)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (p.searchQuery.isNotEmpty) line(ArabicFormat.date(s.sessionDate), color: gold, strong: true),
+            if (p.searchQuery.isNotEmpty)
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Expanded(child: Divider(indent: 14, endIndent: 9, height: 1, thickness: .6, color: Color(0xffc5b27b))),
+                const Icon(Icons.event_outlined, size: 12, color: gold),
+                const SizedBox(width: 4),
+                Flexible(flex: 2, fit: FlexFit.loose, child: line(ArabicFormat.date(s.sessionDate), color: gold, strong: true)),
+                const Expanded(child: Divider(indent: 9, endIndent: 14, height: 1, thickness: .6, color: Color(0xffc5b27b))),
+              ]),
             Table(columnWidths: widths, border: const TableBorder(verticalInside: rule),
               defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               children: [TableRow(children: [

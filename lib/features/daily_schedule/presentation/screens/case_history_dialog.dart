@@ -5,12 +5,14 @@ import '../../../../core/widgets/arabic_text.dart';
 import '../../data/models/session_model.dart';
 import '../../data/repositories/session_repository.dart';
 import '../providers/session_provider.dart';
+import '../widgets/entry_suggestions.dart';
 
 class PriorHearingDialog extends StatefulWidget {
+  final SessionRepository repository;
   final DateTime before;
   final DateTime? date;
   final String decision;
-  const PriorHearingDialog({super.key, required this.before, this.date, this.decision = ''});
+  const PriorHearingDialog({super.key, required this.repository, required this.before, this.date, this.decision = ''});
   @override
   State<PriorHearingDialog> createState() => _PriorHearingDialogState();
 }
@@ -56,8 +58,9 @@ class _PriorHearingDialogState extends State<PriorHearingDialog> {
       TextField(controller: date, textDirection: TextDirection.ltr,
         decoration: InputDecoration(labelText: 'تاريخ الجلسة السابقة', hintText: '24/10/2026',
           suffixIcon: IconButton(onPressed: pick, tooltip: 'اختيار التاريخ', icon: const Icon(Icons.calendar_month)))),
-      TextField(controller: decision, minLines: 2, maxLines: 5,
-        decoration: const InputDecoration(labelText: 'قرار الجلسة السابقة')),
+      EntrySuggestions(repository: widget.repository, field: EntryField.decision,
+        controller: decision, child: TextField(controller: decision, minLines: 2, maxLines: 5,
+        decoration: const InputDecoration(labelText: 'قرار الجلسة السابقة'))),
       if (error != null) ArabicText(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       const ArabicText('هتتحفظ في سجل القضية عند حفظ الجلسة.', style: TextStyle(fontSize: 12)),
     ]),
