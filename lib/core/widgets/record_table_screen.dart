@@ -209,7 +209,10 @@ class _RecordTableScreenState extends State<RecordTableScreen> {
     final field = widget.fields.firstWhere((f) => f.keyName == key);
     if (field.date && value.isNotEmpty) {
       final date = ArabicFormat.parseDate(value);
-      return '${field.label}: ${date == null ? value : ArabicFormat.date(date)}';
+      final formatted = date == null ? value : ArabicFormat.date(date);
+      return key == 'delivery_date' || key == 'hearing_date'
+          ? '${field.label}\n$formatted'
+          : formatted;
     }
     return value;
   }
@@ -367,9 +370,11 @@ class _RecordTableScreenState extends State<RecordTableScreen> {
                     )
                   else if ((row[key] ?? '').toString().trim().isNotEmpty)
                     ArabicText(_value(row, key), textAlign: TextAlign.center,
-                      maxLines: key == 'content' ? 4 : null, overflow: TextOverflow.ellipsis,
+                      maxLines: key == 'content' ? 4 : null,
+                      overflow: key == 'content' ? TextOverflow.ellipsis : TextOverflow.visible,
                       style: TextStyle(fontSize: 12, height: 1.45,
-                        fontWeight: key == column.first ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: key == column.first && !key.endsWith('_date')
+                            ? FontWeight.bold : FontWeight.w500,
                         color: key == 'status' && _value(row, key).contains('تعذر')
                             ? AppColors.accentRed : _ink)),
               ]),
