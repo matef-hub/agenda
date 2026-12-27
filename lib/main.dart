@@ -278,7 +278,8 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
             Expanded(flex: i == 3 ? 12 : 10, child: Semantics(
               selected: _currentIndex == i, button: true,
               child: InkWell(onTap: () => _navigateToPage(i),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
                   alignment: Alignment.center,
                   constraints: const BoxConstraints(minHeight: 40),
                   decoration: BoxDecoration(border: Border(bottom: BorderSide(

@@ -1,0 +1,8 @@
+<!-- Keep the file, pen and court centered across launcher masks.
+     The visible 72dp viewport samples the middle of the original artwork. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/agenda_paper" />
+    <foreground>
+        <inset android:drawable="@mipmap/ic_launcher" android:inset="8%" />
+    </foreground>
+</adaptive-icon>

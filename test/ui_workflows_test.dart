@@ -36,6 +36,8 @@ class PreviewRepository extends SessionRepository {
   final List<Session> data;
   PreviewRepository(this.data);
   @override
+  Future<List<String>> suggestions(EntryField field, String input) async => [];
+  @override
   Future<List<Session>> getSessionsForDate(DateTime date) async => data;
   @override
   Future<List<Session>> searchSessions(String query) async => data;
@@ -200,6 +202,67 @@ void main() {
     );
   }
 
+  testWidgets('Search dates keep the same line height and the form preserves a draft across steps', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    final repository = PreviewRepository([previewSession().copyWith(decision: '')]);
+    final provider = SessionProvider(repository: repository, autoLoad: false);
+    addTearDown(provider.dispose);
+    final key = GlobalKey();
+    Future<void> capture(String label) async {
+      expect(tester.takeException(), isNull);
+      final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        final file = File('build/review/table-$label.png');
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+    await tester.pumpWidget(RepaintBoundary(key: key, child: ChangeNotifierProvider.value(
+      value: provider, child: const MyApp(enableLock: false))));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'موكل');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final date = find.byIcon(Icons.event_outlined).first;
+    expect(date, findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: date, matching: find.byType(Row)).first).height,
+      lessThanOrEqualTo(20));
+    await capture('search');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(RepaintBoundary(key: key, child: host(
+      AddEditSessionScreen(initialDate: DateTime(2026, 12, 27), repository: repository))));
+    await tester.pumpAndSettle();
+    await capture('steps');
+    final number = find.byKey(const ValueKey('رقم الدعوى'));
+    await tester.enterText(number, '١٢٣٤');
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('الأطراف'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.enterText(find.byKey(const ValueKey('صفة الموكل')), 'صفة خاصة');
+    await tester.pumpAndSettle();
+    expect(find.text('حفظ الجلسة').hitTestable(), findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.tap(find.text('الدعوى'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(number).controller!.text, '١٢٣٤');
+    expect(find.text('صفة خاصة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'Assisted entry remains readable and retains selection while scrolling on a phone',
     (tester) async {
@@ -263,7 +326,7 @@ void main() {
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        final file = File('build/review/assisted-entry-390x844.png');
+        final file = File('build/review/table-assisted-entry-390x844.png');
         await file.parent.create(recursive: true);
         await file.writeAsBytes(bytes!.buffer.asUint8List());
         image.dispose();

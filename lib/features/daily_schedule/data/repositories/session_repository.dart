@@ -9,6 +9,19 @@ class DuplicateHearing implements Exception {
   DuplicateHearing(this.existing);
 }
 
+enum EntryField {
+  capacity(['client_capacity', 'opponent_capacity']),
+  court(['court_name']),
+  circuit(['circuit']),
+  client(['client_name']),
+  opponent(['opponent_name']),
+  task(['hearing_task']),
+  decision(['decision']);
+
+  const EntryField(this.columns);
+  final List<String> columns;
+}
+
 class SessionRepository {
   final DatabaseHelper _dbHelper;
   SessionRepository({DatabaseHelper? database})
@@ -50,17 +63,25 @@ class SessionRepository {
     return HearingSuggestion.group(rows.map(Session.fromMap));
   }
 
-  Future<List<String>> capacities() async {
+  Future<List<String>> capacities() => suggestions(EntryField.capacity, '');
+
+  // Count both sides of a case for roles. Only the enum supplies SQL identifiers.
+  Future<List<String>> suggestions(EntryField field, String input) async {
     final db = await _dbHelper.database;
-    final rows = await db.rawQuery(
-      'SELECT client_capacity AS capacity FROM sessions UNION SELECT opponent_capacity AS capacity FROM sessions',
-    );
-    return rows
-        .map((row) => (row['capacity'] as String? ?? '').trim())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final source = field.columns
+        .map((column) => 'SELECT trim($column) AS entry, id FROM sessions')
+        .join(' UNION ALL ');
+    final prefix = ArabicFormat.normalize(input.trim()).toLowerCase();
+    final match = prefix.contains(RegExp('[0-9]'))
+        ? _normalizedDigitsSql('entry')
+        : 'entry';
+    final rows = await db.rawQuery('''
+      SELECT entry FROM ($source)
+      WHERE entry <> '' AND lower(substr($match, 1, length(?))) = ?
+      GROUP BY entry ORDER BY count(*) DESC, max(id) DESC, entry
+      ${prefix.isEmpty ? '' : 'LIMIT 8'}
+    ''', [prefix, prefix]);
+    return rows.map((row) => ArabicFormat.digits(row['entry'] as String)).toSet().toList();
   }
 
   // إضافة جلسة جديدة

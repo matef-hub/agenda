@@ -1,0 +1,4 @@
+<!-- Original 48dp artwork has a baked-in white margin. Crop it on API 24/25. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher"
+    android:inset="-4dp" />

@@ -9,6 +9,7 @@ import '../../data/models/session_model.dart';
 import '../../data/repositories/session_repository.dart';
 import '../providers/session_provider.dart';
 import '../widgets/previous_hearing_lookup.dart';
+import '../widgets/entry_suggestions.dart';
 import 'case_history_dialog.dart';
 import 'decision_sheet.dart';
 
@@ -52,7 +53,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   Future<void> _prior() async {
     final value = await showDialog<(DateTime, String)>(
       context: context, barrierDismissible: false,
-      builder: (_) => PriorHearingDialog(before: _selectedDate,
+      builder: (_) => PriorHearingDialog(repository: _repository, before: _selectedDate,
         date: _priorDate, decision: _priorDecision),
     );
     if (!mounted || value == null) return;
@@ -69,90 +70,59 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
     if (mounted) Navigator.pop(context);
   }
   bool _isSaving = false;
-  final _clientCapacityFocus = FocusNode();
-  final _opponentCapacityFocus = FocusNode();
-  List<String> _capacities = [];
-  final List<bool> _expanded = [true, true, true, false];
   late final _repository = widget.repository ?? SessionRepository();
+  final _sections = List.generate(4, (_) => GlobalKey());
+  final _expanded = [true, true, true, false];
+  int _step = 0;
+  static const _labels = ['الدعوى', 'المحكمة', 'الأطراف', 'التفاصيل'];
+  static const _ink = AppColors.primaryOlive;
 
-  Future<void> _loadCapacities() async {
-    try {
-      final values = await _repository.capacities();
-      if (mounted) setState(() => _capacities = values);
-    } catch (error) {
-      debugPrint('Could not load capacities: $error');
-    }
+  void _go(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _expanded[step] = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(_sections[step].currentContext!,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero : const Duration(milliseconds: 210),
+        curve: Curves.easeOut);
+    });
   }
 
-  Widget _capacityField(TextEditingController controller, FocusNode focus) {
-    return RawAutocomplete<String>(
-      textEditingController: controller,
-      focusNode: focus,
-      optionsBuilder: (value) {
-        final query = ArabicFormat.normalize(value.text.trim());
-        if (query.isEmpty) return const Iterable<String>.empty();
-        return _capacities.where(
-          (item) => ArabicFormat.normalize(item).contains(query),
-        );
-      },
-      optionsViewBuilder: (context, onSelected, options) => Align(
-        alignment: Alignment.topRight,
-        child: Material(
-          elevation: 4,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240, maxHeight: 200),
-            child: ListView(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              children: [
-                for (final option in options)
-                  ListTile(title: ArabicText(option), onTap: () => onSelected(option)),
-              ],
-            ),
-          ),
+  Widget _section(int index, String title, List<Widget> children) => Focus(
+    key: _sections[index],
+    canRequestFocus: false,
+    onFocusChange: (active) {
+      if (active && mounted && index != _step) setState(() => _step = index);
+    },
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      InkWell(
+        onTap: () {
+          if (!_expanded[index]) {
+            _go(index);
+          } else {
+            setState(() => _expanded[index] = false);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(children: [
+            Container(width: 3, height: 15, color: AppColors.secondaryGold),
+            const SizedBox(width: 7),
+            Expanded(child: ArabicText(title, style: const TextStyle(fontSize: 13,
+              color: _ink, fontWeight: FontWeight.bold))),
+            Icon(_expanded[index] ? Icons.expand_less : Icons.expand_more, size: 19),
+          ]),
         ),
       ),
-      fieldViewBuilder: (context, fieldController, fieldFocus, onSubmitted) =>
-          TextFormField(
-            controller: fieldController,
-            focusNode: fieldFocus,
-            enabled: !_isSaving,
-            textDirection: TextDirection.rtl,
-            inputFormatters: const [ArabicDigitsFormatter()],
-            decoration: InputDecoration(
-              hintText: 'الصفة',
-              filled: true,
-              fillColor: AppColors.paperCream,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
-    );
-  }
-
-  Widget _collapsible(int index, String title, Widget child) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ListTile(
-        title: ArabicText(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.brand900,
-          ),
-        ),
-        trailing: Icon(
-          _expanded[index] ? Icons.expand_less : Icons.expand_more,
-        ),
-        onTap: () => setState(() => _expanded[index] = !_expanded[index]),
-      ),
-      Visibility(visible: _expanded[index], maintainState: true, child: child),
-    ],
+      Visibility(visible: _expanded[index], maintainState: true,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+      const SizedBox(height: 5),
+      const Divider(height: 1, color: Color(0xffd9d7c7)),
+    ]),
   );
 
   void _lookupKeyChanged() {
@@ -179,7 +149,6 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCapacities();
     _selectedDate = widget.session?.sessionDate ?? widget.initialDate;
 
     _courtController = TextEditingController(text: widget.session?.courtName);
@@ -236,8 +205,6 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
 
   @override
   void dispose() {
-    _clientCapacityFocus.dispose();
-    _opponentCapacityFocus.dispose();
     _caseNumberController.removeListener(_lookupKeyChanged);
     _caseYearController.removeListener(_lookupKeyChanged);
     _courtController.dispose();
@@ -257,7 +224,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
 
   void _saveSession() async {
     if (!_formKey.currentState!.validate()) {
-      setState(() => _expanded.fillRange(0, _expanded.length, true));
+      _go(0);
       return;
     }
     if (_isSaving) return;
@@ -390,38 +357,8 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
           backgroundColor: Colors.white,
           foregroundColor: AppColors.brand900,
           titleSpacing: 0,
-          title: Row(
-            children: [
-              Container(
-                width: 4,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: AppColors.secondaryGold,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ArabicText(
-                    widget.session == null
-                        ? 'إضافة جلسة جديدة'
-                        : 'تعديل الجلسة',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.brand900,
-                    ),
-                  ),
-                  const ArabicText(
-                    'إدارة القضايا والملفات القضائية',
-                    style: TextStyle(fontSize: 11, color: AppColors.textLight),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          title: ArabicText(widget.session == null ? 'إضافة جلسة جديدة' : 'تعديل الجلسة',
+            style: const TextStyle(fontSize: 16, color: _ink, fontWeight: FontWeight.bold)),
           actions: [
             if (widget.session != null) ...[
               IconButton(
@@ -446,119 +383,56 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
             ],
           ],
         ),
-        body: Form(
-          key: _formKey,
-          onChanged: () => _dirty = true,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              10,
-              10,
-              10,
-              100,
-            ), // padding bottom for buttons
-            child: Column(children: [
-              // --- 1. Date & Time Card ---
-              _collapsible(
-                0,
-                'تاريخ الجلسة',
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.brand100),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      InkWell(
-                        key: const ValueKey('hearing-date'),
-                        onTap: _isSaving ? null : _selectDate,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.paperCream,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.brand100),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.event,
-                                size: 18,
-                                color: AppColors.brand800,
-                              ),
-                              const SizedBox(width: 12),
-                              ArabicText(
-                                ArabicFormat.date(_selectedDate),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.brand900,
-                                ),
-                              ),
-                              const Spacer(),
-                              const Icon(
-                                Icons.keyboard_arrow_down,
-                                size: 18,
-                                color: AppColors.textLight,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      HolidayStatus(date: _selectedDate),
-                      const ArabicText('تحقق من مواعيد المحكمة المختصة.',
-                          style: TextStyle(fontSize: 10, color: AppColors.textLight)),
-                    ],
+        body: SafeArea(child: Column(children: [
+          Material(color: Colors.white, child: Row(children: [
+            for (var i = 0; i < _labels.length; i++)
+              Expanded(child: Semantics(selected: _step == i, button: true,
+                child: InkWell(onTap: () => _go(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    decoration: BoxDecoration(
+                      color: _step == i ? const Color(0xffeef2ea) : Colors.white,
+                      border: Border(bottom: BorderSide(width: 2,
+                        color: _step == i ? _ink : const Color(0xffe9e7dc)))),
+                    child: Column(children: [
+                      ArabicText('${i + 1}', style: const TextStyle(fontSize: 12,
+                        height: 1.3, color: Color(0xff917323), fontWeight: FontWeight.bold)),
+                      ArabicText(_labels[i], textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, height: 1.5, color: _ink,
+                          fontWeight: _step == i ? FontWeight.bold : FontWeight.w500)),
+                    ]),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-
-              // --- 2. Court & Lawsuit Details ---
-              _collapsible(
-                1,
-                'بيانات المحكمة والدعوى',
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.brand100),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
+              )),
+          ])),
+          Expanded(child: Form(
+            key: _formKey,
+            onChanged: () => _dirty = true,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
+              child: Column(children: [
+                _section(0, 'تاريخ الجلسة وبيانات الدعوى', [
+                  OutlinedButton.icon(
+                    key: const ValueKey('hearing-date'),
+                    onPressed: _isSaving ? null : _selectDate,
+                    style: OutlinedButton.styleFrom(backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5))),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 17),
+                    label: ArabicText(ArabicFormat.date(_selectedDate),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-
-                      Row(children: [
-                        Expanded(flex: 3, child: _buildModernRequiredField(
-                          _caseNumberController, 'رقم الدعوى', 'مثال: 5428', Icons.numbers)),
-                        const SizedBox(width: 10),
-                        Expanded(flex: 2, child: _buildModernRequiredField(
-                          _caseYearController, 'السنة', '2026 أو 70ق', null)),
-                      ]),
+                  HolidayStatus(date: _selectedDate, compact: true),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(flex: 3, child: _field(_caseNumberController, 'رقم الدعوى',
+                      hint: 'مثال ٥٤٢٨', requiredValue: true)),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 2, child: _field(_caseYearController, 'السنة',
+                      hint: '٢٠٢٦ أو ٧٠ق', requiredValue: true)),
+                  ]),
                       if (widget.session == null)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.only(bottom: 0),
                           child: PreviousHearingLookup(
                             number: _caseNumberController.text,
                             year: _caseYearController.text,
@@ -569,20 +443,17 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                           ),
                         ),
 
-                      _buildModernOptionalField(_courtController, 'اسم المحكمة', 'اسم المحكمة', Icons.gavel),
-                      const SizedBox(height: 10),
-                      _buildModernOptionalField(_circuitController, 'الدائرة', 'مثال: مدني كلي 3', Icons.domain),
-                    ],
-                  ),
-                ),
-              ),
-              _collapsible(2, 'أطراف الخصومة والوكالة', Column(children: [
-                _buildModernOptionalField(_clientNameController, 'اسم الموكل', 'الموكل', Icons.person),
-                const SizedBox(height: 10),
-                _buildModernOptionalField(_opponentNameController, 'اسم الخصم', 'الخصم', Icons.person_outline),
-              ])),
-              const SizedBox(height: 14),
-              _buildModernOptionalField(_task, 'المطلوب بالجلسة', 'مثال: تقديم أصل العقد', Icons.assignment, maxLines: 2),
+                ]),
+                _section(1, 'بيانات المحكمة والدعوى', [
+                  _field(_courtController, 'اسم المحكمة', source: EntryField.court),
+                  _field(_circuitController, 'الدائرة', hint: 'مثال مدني كلي ٣', source: EntryField.circuit),
+                ]),
+                _section(2, 'أطراف الخصومة', [
+                  _party(_clientNameController, _clientCapacityController, true),
+                  _party(_opponentNameController, _opponentCapacityController, false),
+                ]),
+                _section(3, 'تفاصيل إضافية', [
+                  _field(_task, 'المطلوب بالجلسة', source: EntryField.task, lines: 2),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
                   onPressed: _isSaving ? null : _prior,
@@ -596,332 +467,81 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     _priorDecision = '';
                   }), icon: const Icon(Icons.close)),
               ]),
-              // --- 4. Procedures & Hearing Decision ---
-              _collapsible(
-                3,
-                'تفاصيل إضافية',
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.brand100),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-
-                      const ArabicText('صفة الموكل'),
-                      _capacityField(_clientCapacityController, _clientCapacityFocus),
-                      const SizedBox(height: 10),
-                      const ArabicText('صفة الخصم'),
-                      _capacityField(_opponentCapacityController, _opponentCapacityFocus),
-                      const SizedBox(height: 12),
-                      if (widget.session?.previousSession.isNotEmpty ?? false)
-                        _buildModernOptionalField(
-                        _prevSessionController,
-                        'بيان سابق محفوظ',
-                        'ملاحظات عن الجلسة السابقة',
-                        Icons.restore,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildModernOptionalField(
-                        _decisionController,
-                        'القرار الصادر',
-                        'القرار الصادر في الجلسة، منطوق الحكم، أو ما تقرر اتخاذه...',
-                        null,
-                        maxLines: 2,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const ArabicText(
-                            'ملاحظات',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      _buildModernOptionalField(
-                        _notesController,
-                        '',
-                        'إضافة تكليفات المساعدين، إيداع مذكرة، تجهيز توكيلات...',
-                        null,
-                        maxLines: 3,
-                        showLabel: false,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        ),
-
-        // --- Bottom Action Bar ---
-        bottomNavigationBar: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.95),
-            border: const Border(top: BorderSide(color: AppColors.brand100)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _saveSession,
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check, size: 18),
-                    label: const ArabicText(
-                      'حفظ الجلسة',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.brand800,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      elevation: 2,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: OutlinedButton(
-                    onPressed: _isSaving ? null : _close,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textDark,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppColors.brand200),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const ArabicText(
-                      'إلغاء',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+                  if (widget.session?.previousSession.isNotEmpty ?? false)
+                    _field(_prevSessionController, 'بيان سابق محفوظ', lines: 2),
+                  _field(_decisionController, 'القرار الصادر', source: EntryField.decision, lines: 3),
+                  _field(_notesController, 'ملاحظات', lines: 4),
+                ]),
+              ]),
             ),
-          ),
-        ),
+          )),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(children: [
+              TextButton(onPressed: _isSaving ? null : _close, child: const ArabicText('إلغاء')),
+              if (_step < 3)
+                Expanded(child: OutlinedButton(
+                  onPressed: _isSaving ? null : () => _go(_step + 1),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  child: const ArabicText('التالي', style: TextStyle(fontSize: 13)))),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: _ink,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                onPressed: _isSaving ? null : _saveSession,
+                child: _isSaving
+                    ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const ArabicText('حفظ الجلسة', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+              )),
+            ])),
+        ])),
       ),
     );
   }
 
-  Widget _buildModernRequiredField(
-    TextEditingController controller,
-    String label,
-    String hint,
-    IconData? prefixIcon, {
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    bool showLabel = true,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (showLabel) ...[
-          Row(
-            children: [
-              ArabicText(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textDark,
-                ),
-              ),
-              const ArabicText(
-                ' *',
-                style: TextStyle(
-                  color: Colors.red,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-        ],
-        TextFormField(
-          enabled: !_isSaving,
-          inputFormatters: const [ArabicDigitsFormatter()],
-          textDirection: TextDirection.rtl,
-          controller: controller,
-          keyboardType: keyboardType,
-          maxLines: maxLines,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.brand900,
-          ),
-          decoration: InputDecoration(
-            hintText: ArabicFormat.digits(hint),
-            hintStyle: const TextStyle(
-              color: Colors.black38,
-              fontSize: 11,
-              fontWeight: FontWeight.normal,
-            ),
-            filled: true,
-            fillColor: AppColors.paperCream,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.brand200),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.brand200),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: AppColors.brand800,
-                width: 1.5,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.red, width: 1),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.red, width: 1.5),
-            ),
-            prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 18, color: Colors.black38)
-                : null,
-          ),
-          validator: (value) {
-            if (value == null || value.trim().isEmpty) {
-              return 'مطلوب';
-            }
-            if (label == 'السنة') {
-              if (!RegExp(r'^\d{1,4}\s*ق?$')
-                  .hasMatch(ArabicFormat.normalize(value.trim()))) {
-                return 'سنة غير صالحة';
-              }
-            }
-            return null;
-          },
-        ),
-      ],
-    );
-  }
+  Widget _party(TextEditingController name, TextEditingController role, bool client) =>
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 3, child: _field(name, client ? 'اسم الموكل' : 'اسم الخصم',
+          source: client ? EntryField.client : EntryField.opponent)),
+        const SizedBox(width: 8),
+        Expanded(flex: 2, child: _field(role, client ? 'صفة الموكل' : 'صفة الخصم',
+          source: EntryField.capacity)),
+      ]);
 
-  Widget _buildModernOptionalField(
-    TextEditingController controller,
-    String label,
-    String hint,
-    IconData? prefixIcon, {
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    bool showLabel = true,
+  Widget _field(TextEditingController controller, String label, {
+    String? hint, EntryField? source, int lines = 1, bool requiredValue = false,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (showLabel) ...[
-          ArabicText(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 6),
-        ],
-        TextFormField(
-          enabled: !_isSaving,
-          inputFormatters: const [ArabicDigitsFormatter()],
-          textDirection: TextDirection.rtl,
-          controller: controller,
-          keyboardType: keyboardType,
-          maxLines: maxLines,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.brand900,
-          ),
-          decoration: InputDecoration(
-            hintText: ArabicFormat.digits(hint),
-            hintStyle: const TextStyle(
-              color: Colors.black38,
-              fontSize: 11,
-              fontWeight: FontWeight.normal,
-            ),
-            filled: true,
-            fillColor: AppColors.paperCream,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.brand200),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.brand200),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: AppColors.brand800,
-                width: 1.5,
-              ),
-            ),
-            prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 18, color: Colors.black38)
-                : null,
-          ),
-        ),
-      ],
+    final input = TextFormField(
+      key: ValueKey(label),
+      controller: controller,
+      enabled: !_isSaving,
+      inputFormatters: const [ArabicDigitsFormatter()],
+      minLines: 1, maxLines: lines,
+      textInputAction: lines == 1 ? TextInputAction.next : TextInputAction.newline,
+      textDirection: TextDirection.rtl,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink),
+      decoration: InputDecoration(
+        hintText: hint, isDense: true,
+        hintStyle: const TextStyle(fontSize: 11, color: AppColors.textLight),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      ),
+      validator: !requiredValue ? null : (value) {
+        if (value == null || value.trim().isEmpty) return 'مطلوب';
+        if (controller == _caseYearController &&
+            !RegExp(r'^\d{1,4}\s*ق?$').hasMatch(ArabicFormat.normalize(value.trim()))) {
+          return 'سنة غير صالحة';
+        }
+        return null;
+      },
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ArabicText(requiredValue ? '$label *' : label,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+        if (source == null) input else EntrySuggestions(
+          repository: _repository, field: source, controller: controller, child: input),
+      ]),
     );
   }
 }

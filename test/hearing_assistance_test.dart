@@ -66,17 +66,8 @@ Widget host(Widget child) => MaterialApp(
   home: child,
 );
 
-Finder field(String label) {
-  if (label == 'رقم الدعوى') return find.byType(TextFormField).at(0);
-  if (label == 'السنة') return find.byType(TextFormField).at(1);
-  if (label == 'اسم المحكمة') return find.byType(TextFormField).at(2);
-  if (label == 'الدائرة') return find.byType(TextFormField).at(3);
-  if (label == 'اسم الموكل') return find.byType(TextFormField).at(4);
-  if (label == 'اسم الخصم') return find.byType(TextFormField).at(5);
-  if (label == 'القرار الحالي') return find.byType(TextFormField).at(9);
-  if (label == 'ملاحظات') return find.byType(TextFormField).at(10);
-  return find.byType(TextFormField).first;
-}
+Finder field(String label) =>
+    find.byKey(ValueKey(label == 'القرار الحالي' ? 'القرار الصادر' : label));
 
 String value(WidgetTester tester, String label) =>
     tester.widget<TextFormField>(field(label)).controller!.text;
@@ -176,6 +167,21 @@ void main() {
     expect(await repository.capacities(), containsAll(['مستأنف', 'مستأنف ضده']));
   });
 
+  test('Suggestions rank local roles across both sides and match typed prefixes literally', () async {
+    await repository.insertSession(hearing(number: '1').copyWith(
+      clientCapacity: 'مدعي', opponentCapacity: 'متهم', circuit: 'دائرة ٣'));
+    await repository.insertSession(hearing(number: '2').copyWith(
+      clientCapacity: 'مدعي', opponentCapacity: 'وكيل', circuit: 'دائرة 3'));
+    await repository.insertSession(hearing(number: '3').copyWith(
+      clientCapacity: 'متدخل', opponentCapacity: 'مدعي'));
+    final roles = await repository.suggestions(EntryField.capacity, 'م');
+    expect(roles.first, 'مدعي');
+    expect(roles, containsAll(['متهم', 'متدخل']));
+    expect(roles, isNot(contains('وكيل')));
+    expect(await repository.suggestions(EntryField.capacity, '%'), isEmpty);
+    expect(await repository.suggestions(EntryField.circuit, 'دائرة ٣'), ['دائرة ٣']);
+  });
+
   testWidgets('sections collapse without losing input and saved capacities are suggested', (tester) async {
     await tester.runAsync(() => repository.insertSession(hearing().copyWith(clientCapacity: 'مستأنف')));
     await openForm(tester, repository);
@@ -188,12 +194,12 @@ void main() {
     await tester.tap(find.text('بيانات المحكمة والدعوى').first);
     await tester.pumpAndSettle();
     expect(value(tester, 'اسم المحكمة'), 'محكمة');
-    await tester.enterText(find.byType(TextFormField).at(7), 'مست');
-    await tester.pumpAndSettle();
+    await tester.enterText(field('صفة الموكل'), 'مست');
+    await waitFor(tester, () => find.text('مستأنف').evaluate().isNotEmpty);
     expect(find.text('مستأنف'), findsOneWidget);
     await tester.tap(find.text('مستأنف'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(find.byType(TextFormField).at(7)).controller!.text, 'مستأنف');
+    expect(tester.widget<TextFormField>(field('صفة الموكل')).controller!.text, 'مستأنف');
   });
 
   test('D E F: exact normalized number/year and distinct court, circuit and parties', () async {

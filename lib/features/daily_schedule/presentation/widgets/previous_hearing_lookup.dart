@@ -127,28 +127,22 @@ class _PreviousHearingLookupState extends State<PreviousHearingLookup>
     final selected = _selected;
     final decision = selected?.lastDecisionBefore(widget.date);
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 12),
+      margin: const EdgeInsets.symmetric(vertical: 5),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ArabicText(
-              selected == null
-                  ? 'بيانات من جلسات محفوظة'
-                  : 'مصدر البيانات المختار',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
+            if (selected != null)
+              const ArabicText('مصدر البيانات المختار', style: TextStyle(fontWeight: FontWeight.bold)),
             if (selected == null) ...[
-              const ArabicText(
-                'اختياري: تُملأ الحقول الفارغة فقط، وتظل البيانات التي كتبتها كما هي.',
-                style: TextStyle(fontSize: 12),
-              ),
+              const ArabicText('استرجاع البيانات يملأ الخانات الفارغة فقط',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
               OutlinedButton.icon(
                 key: const ValueKey('retrieve-hearing'),
                 onPressed: widget.enabled && !_loading ? _lookup : null,
-                icon: const Icon(Icons.manage_search),
-                label: const ArabicText('استرجاع البيانات السابقة'),
+                icon: const Icon(Icons.manage_search, size: 18),
+                label: const ArabicText('استرجاع البيانات السابقة', style: TextStyle(fontSize: 12)),
               ),
             ],
             if (_loading) const LinearProgressIndicator(),
