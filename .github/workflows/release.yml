@@ -3,6 +3,9 @@ name: Release APK
 # Builds the signed release APK (one file for every phone), captures real
 # screenshots from the app on an emulator, and publishes the GitHub Release.
 on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml]
   workflow_dispatch:
     inputs:
       tag:
@@ -15,6 +18,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release agenda v1.1.0'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -90,6 +94,7 @@ jobs:
           retention-days: 30
 
   screenshots:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -131,6 +136,7 @@ jobs:
 
   publish:
     needs: [build, screenshots]
+    if: always() && needs.build.result == 'success' && (needs.screenshots.result == 'success' || needs.screenshots.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +147,7 @@ jobs:
           path: dist
 
       - uses: actions/download-artifact@v4
+        if: needs.screenshots.result == 'success'
         with:
           name: agenda-screenshots
           path: shots
@@ -151,6 +158,7 @@ jobs:
           path: info
 
       - name: Put the screenshots in the repo
+        if: needs.screenshots.result == 'success'
         run: |
           set -euo pipefail
           mkdir -p docs/screenshots
@@ -168,7 +176,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || 'v1.1.0' }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -179,11 +187,11 @@ jobs:
           {
             echo "## الجلسات $VERSION"
             echo
-            echo "أول نسخة موقّعة من تطبيق الجلسات — ملف واحد يتركب على أي موبايل أندرويد، مش مقسوم حسب نوع المعالج."
+            echo "تسجيل القرار من رول اليوم، مع موعد وتكليف اختياريين للجلسة القادمة، ومتابعة الجلسات بدون قرار. يدعم استعادة النسخ القديمة. احفظ نسخة احتياطية ثم ثبّت التحديث فوق النسخة السابقة دون حذفها."
             echo
             echo "- الإصدار: \`$VERSION\`"
             echo "- حجم الملف: $(du -h "$APK" | cut -f1) ($(stat -c %s "$APK") بايت)"
-            echo "- أقل أندرويد: 6.0 (API 23)"
+            echo "- أقل أندرويد: 7.0 (API 24)"
             echo "- التوقيع: مفتاح إصدار خاص بالتطبيق (مش مفتاح الديبج)"
             echo "- الشهادة موقّعة باسم: Mohamed Atef / ATEFLAW"
             echo
