@@ -47,19 +47,11 @@ shot() { import -window root -crop "${W}x${H}+0+0" +repage "$OUT/$1.png"; md5sum
 
 shot 01-home
 
-# One case, opened from its card in the daily list.
-xdotool mousemove 250 500 click 1
-sleep 4
-shot 02-session
-xdotool key Escape
-sleep 2
-
-# The four sections, tapped from the chips at the top of the shell (RTL row).
+# The four sections of the shell: the bottom navigation bar, right to left (RTL).
 i=1
-for x in 346 246 153 45; do
-  xdotool mousemove "$x" 96 click 1
-  sleep 4
-  shot "chip$i"
+for x in 376 269 161 54; do
+  xdotool mousemove "$x" $((H - 38)) click 1
+  sleep 5
+  shot "0$((i + 1))-tab$i"
   i=$((i + 1))
 done
-
