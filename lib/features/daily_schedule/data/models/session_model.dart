@@ -3,6 +3,9 @@
 /// Maps to the `sessions` table in the SQLite database.
 class Session {
   final int? id;
+  final int? caseId;
+  final int? parentId;
+  final String hearingTask;
   final String courtName; // اسم المحكمة
   final String circuit; // الدائرة
   final String caseNumber; // رقم الدعوى
@@ -20,6 +23,9 @@ class Session {
 
   Session({
     this.id,
+    this.caseId,
+    this.parentId,
+    this.hearingTask = '',
     required this.courtName,
     required this.circuit,
     required this.caseNumber,
@@ -41,6 +47,9 @@ class Session {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      if (caseId != null) 'case_id': caseId,
+      if (parentId != null) 'parent_id': parentId,
+      'hearing_task': hearingTask,
       'court_name': courtName,
       'circuit': circuit,
       'case_number': caseNumber,
@@ -66,6 +75,9 @@ class Session {
   factory Session.fromMap(Map<String, dynamic> map) {
     return Session(
       id: map['id'] as int?,
+      caseId: map['case_id'] as int?,
+      parentId: map['parent_id'] as int?,
+      hearingTask: map['hearing_task'] as String? ?? '',
       courtName: map['court_name'] as String? ?? '',
       circuit: map['circuit'] as String? ?? '',
       caseNumber: map['case_number'] as String? ?? '',
@@ -93,6 +105,7 @@ class Session {
   /// [updatedAt] to the current time unless explicitly overridden.
   Session copyWith({
     int? id,
+    String? hearingTask,
     String? courtName,
     String? circuit,
     String? caseNumber,
@@ -110,6 +123,9 @@ class Session {
   }) {
     return Session(
       id: id ?? this.id,
+      caseId: caseId,
+      parentId: parentId,
+      hearingTask: hearingTask ?? this.hearingTask,
       courtName: courtName ?? this.courtName,
       circuit: circuit ?? this.circuit,
       caseNumber: caseNumber ?? this.caseNumber,

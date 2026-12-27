@@ -1,7 +1,13 @@
+import 'package:sqflite/sqflite.dart';
 import '../../../../core/utils/arabic_format.dart';
 import '../../../../core/database/database_helper.dart';
 import '../models/session_model.dart';
 import '../models/hearing_suggestion.dart';
+
+class DuplicateHearing implements Exception {
+  final Session existing;
+  DuplicateHearing(this.existing);
+}
 
 class SessionRepository {
   final DatabaseHelper _dbHelper;
@@ -59,7 +65,70 @@ class SessionRepository {
 
   // إضافة جلسة جديدة
   Future<int> insertSession(Session session) async {
-    return await _dbHelper.insert('sessions', session.toMap());
+    return saveHearing(session, allowDuplicate: true);
+  }
+
+  Future<void> _checkDay(DatabaseExecutor txn, Session session) async {
+    final rows = await txn.query('sessions',
+      where: 'session_date >= ? AND session_date < ?',
+      whereArgs: [ArabicFormat.dateKey(session.sessionDate),
+        ArabicFormat.dateKey(ArabicFormat.shiftDay(session.sessionDate, 1))]);
+    for (final row in rows) {
+      final other = Session.fromMap(row);
+      if (other.id == session.id) continue;
+      bool same(String a, String b) =>
+          ArabicFormat.normalize(a.trim()) == ArabicFormat.normalize(b.trim());
+      if ((session.caseId != null && other.caseId == session.caseId) ||
+          (same(other.caseNumber, session.caseNumber) &&
+           same(other.caseYear.toString(), session.caseYear.toString()) &&
+           (other.courtName.isEmpty || session.courtName.isEmpty ||
+            same(other.courtName, session.courtName)))) {
+        throw DuplicateHearing(other);
+      }
+    }
+  }
+
+  Future<int> saveHearing(Session session, {bool allowDuplicate = false,
+      DateTime? expectedUpdate}) async {
+    final db = await _dbHelper.database;
+    return db.transaction((txn) async {
+      final row = session.toMap();
+      if (session.id != null) {
+        final old = await txn.query('sessions', where: 'id = ?', whereArgs: [session.id]);
+        if (old.isEmpty) return 0;
+        final original = Session.fromMap(old.single);
+        if (expectedUpdate != null && original.updatedAt != expectedUpdate) {
+          throw StateError('Stale hearing');
+        }
+        if (!allowDuplicate && (original.sessionDate != session.sessionDate ||
+            original.caseNumber != session.caseNumber || original.caseYear != session.caseYear ||
+            original.courtName != session.courtName)) {
+          await _checkDay(txn, session);
+        }
+        if (original.parentId != null) {
+          final parent = await txn.query('sessions', where: 'id = ?', whereArgs: [original.parentId]);
+          if (parent.isNotEmpty && !ArabicFormat.day(session.sessionDate)
+              .isAfter(ArabicFormat.day(Session.fromMap(parent.single).sessionDate))) {
+            throw ArgumentError('يجب أن تكون الجلسة بعد الجلسة السابقة');
+          }
+        }
+        await _syncChild(txn, session);
+        return txn.update('sessions', row, where: 'id = ?', whereArgs: [session.id]);
+      }
+      if (!allowDuplicate) await _checkDay(txn, session);
+      final key = DatabaseHelper.hearingKey(row);
+      if (session.caseId == null && key != null) {
+        final matches = await txn.query('sessions', where: 'case_year = ?', whereArgs: [session.caseYear]);
+        final ids = matches.where((r) => DatabaseHelper.hearingKey(r) == key)
+            .map((r) => r['case_id']).whereType<int>().toSet();
+        if (ids.length == 1) row['case_id'] = ids.single;
+      }
+      final id = await txn.insert('sessions', row);
+      if (row['case_id'] == null) {
+        await txn.update('sessions', {'case_id': id}, where: 'id = ?', whereArgs: [id]);
+      }
+      return id;
+    });
   }
 
   // جلب جميع الجلسات ليوم معين
@@ -98,7 +167,7 @@ class SessionRepository {
   // تحديث جلسة
   Future<int> updateSession(Session session) async {
     if (session.id == null) return 0;
-    return await _dbHelper.update('sessions', session.toMap(), session.id!);
+    return saveHearing(session);
   }
 
   // حذف جلسة
@@ -132,57 +201,76 @@ class SessionRepository {
 
   Future<List<Session>> caseHistory(Session session) async {
     final db = await _dbHelper.database;
-    final rows = await db.query(
-      'sessions',
-      where: 'court_name = ? AND case_number = ? AND case_year = ? AND circuit = ?',
-      whereArgs: [
-        session.courtName,
-        session.caseNumber,
-        session.caseYear,
-        session.circuit,
-      ],
-      orderBy: 'session_date DESC, id DESC',
-    );
+    final rows = await db.query('sessions',
+      where: session.caseId == null ? 'id = ?' : 'case_id = ?',
+      whereArgs: [session.caseId ?? session.id],
+      orderBy: 'session_date DESC, id DESC');
     return rows.map(Session.fromMap).toList();
   }
 
-  /// Preserves the old hearing and records the next one in a single transaction.
-  Future<void> postpone(Session session, DateTime nextDate) async {
-    if (session.id == null ||
-        !ArabicFormat.day(nextDate)
-            .isAfter(ArabicFormat.day(session.sessionDate))) {
-      throw ArgumentError('The next hearing must be later');
+  Future<Session?> following(int id) async {
+    final db = await _dbHelper.database;
+    final rows = await db.query('sessions', where: 'parent_id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Session.fromMap(rows.single);
+  }
+
+  String _previous(Session s) => '${ArabicFormat.date(s.sessionDate)} — ${s.decision}';
+
+  Future<bool> _syncChild(DatabaseExecutor txn, Session session) async {
+    final rows = await txn.query('sessions', where: 'parent_id = ?', whereArgs: [session.id]);
+    if (rows.isEmpty) return false;
+    final child = Session.fromMap(rows.single);
+    if (!ArabicFormat.day(child.sessionDate).isAfter(ArabicFormat.day(session.sessionDate))) {
+      throw ArgumentError('يجب أن تسبق الجلسة الموعد التالي');
+    }
+    final previous = _previous(session);
+    if (child.previousSession != previous) {
+      await txn.update('sessions', {'previous_session': previous,
+        'updated_at': DateTime.now().toIso8601String()},
+        where: 'id = ?', whereArgs: [child.id]);
+    }
+    return true;
+  }
+
+  Future<void> recordDecision(Session session, String text, {
+    DateTime? nextDate, String task = '', bool allowDuplicate = false,
+  }) async {
+    if (session.id == null || text.trim().isEmpty ||
+        (nextDate != null && !ArabicFormat.day(nextDate)
+            .isAfter(ArabicFormat.day(session.sessionDate)))) {
+      throw ArgumentError('قرار أو تاريخ غير صالح');
     }
     final db = await _dbHelper.database;
     await db.transaction((txn) async {
-      final existing = await txn.query(
-        'sessions',
-        where: 'id = ?',
-        whereArgs: [session.id],
-      );
-      if (existing.isEmpty) throw StateError('Missing original session');
-      final original = Session.fromMap(existing.single);
-      if (original.updatedAt != session.updatedAt) {
-        throw StateError('Session changed; reload first');
-      }
-      final now = DateTime.now().toIso8601String();
-      final decision = 'تأجيل إلى ${ArabicFormat.date(nextDate)}';
-      await txn.update(
-        'sessions',
-        {'decision': decision, 'updated_at': now},
-        where: 'id = ?',
-        whereArgs: [session.id],
-      );
-      final next = original.toMap()..remove('id');
-      next.addAll({
+      final rows = await txn.query('sessions', where: 'id = ?', whereArgs: [session.id]);
+      if (rows.isEmpty) throw StateError('Missing hearing');
+      final original = Session.fromMap(rows.single);
+      if (original.updatedAt != session.updatedAt) throw StateError('Stale hearing');
+      final decided = original.copyWith(decision: text.trim());
+      final hasChild = await _syncChild(txn, decided);
+      if (nextDate != null && hasChild) throw StateError('Already scheduled');
+      final now = decided.updatedAt.toIso8601String();
+      await txn.update('sessions', {'decision': decided.decision, 'updated_at': now},
+          where: 'id = ?', whereArgs: [original.id]);
+      if (nextDate == null) return;
+      final row = original.toMap()..remove('id');
+      row.addAll({
+        'parent_id': original.id,
+        'case_id': original.caseId ?? original.id,
         'session_date': ArabicFormat.dateKey(nextDate),
-        'previous_session':
-            '${ArabicFormat.date(original.sessionDate)} — $decision',
+        'previous_session': _previous(decided),
+        'hearing_task': task.trim(),
         'decision': '',
+        'notes': '',
         'created_at': now,
         'updated_at': now,
       });
-      await txn.insert('sessions', next);
+      if (!allowDuplicate) await _checkDay(txn, Session.fromMap(row));
+      await txn.insert('sessions', row);
     });
   }
+
+  Future<void> postpone(Session session, DateTime nextDate) =>
+      recordDecision(session, session.decision.trim().isEmpty
+        ? 'تأجيل إلى ${ArabicFormat.date(nextDate)}' : session.decision, nextDate: nextDate);
 }

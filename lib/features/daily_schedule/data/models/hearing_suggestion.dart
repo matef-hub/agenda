@@ -1,7 +1,7 @@
 import '../../../../core/utils/arabic_format.dart';
 import 'session_model.dart';
 
-/// A temporary input suggestion, never stored or linked to another hearing.
+/// A group of hearings offered for explicit selection.
 class HearingSuggestion {
   final List<Session> hearings;
 
@@ -28,10 +28,10 @@ class HearingSuggestion {
 
   static List<HearingSuggestion> group(Iterable<Session> records) {
     final groups =
-        <(String, String, String, String, String, String), List<Session>>{};
+        <Object, List<Session>>{};
     String normalized(String value) => ArabicFormat.normalize(value).trim();
     for (final hearing in records) {
-      final key = (
+      final key = hearing.caseId ?? (
         normalized(hearing.caseNumber),
         normalized(hearing.caseYear.toString()),
         normalized(hearing.courtName),

@@ -13,6 +13,16 @@ class SessionProvider extends ChangeNotifier {
   String? _errorMessage;
   String _query = '';
   DateTime _selectedDate = ArabicFormat.day(DateTime.now());
+  SessionRepository get repository => _repository;
+  bool _pendingOnly = false;
+  bool get pendingOnly => _pendingOnly;
+  int get pendingCount => _sessions.where((s) => s.decision.trim().isEmpty).length;
+  List<Session> get visibleSessions => _pendingOnly
+      ? _sessions.where((s) => s.decision.trim().isEmpty).toList() : sessions;
+  void togglePending() {
+    _pendingOnly = !_pendingOnly;
+    _notify();
+  }
   List<Session> get sessions => List.unmodifiable(_sessions);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -25,11 +35,13 @@ class SessionProvider extends ChangeNotifier {
   }
   void setSelectedDate(DateTime date) {
     _selectedDate = ArabicFormat.day(date);
+    _pendingOnly = false;
     _query = '';
     loadSessions();
   }
 
   void search(String query) {
+    _pendingOnly = false;
     _query = query.trim();
     loadSessions();
   }
