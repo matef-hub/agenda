@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/utils/arabic_format.dart';
@@ -36,6 +37,13 @@ class _PreviousHearingLookupState extends State<PreviousHearingLookup>
   bool _loading = false, _searched = false;
   String? _error;
   int _request = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   String _normalized(String value) => ArabicFormat.normalize(value).trim();
 
@@ -46,6 +54,11 @@ class _PreviousHearingLookupState extends State<PreviousHearingLookup>
         _normalized(widget.year) != _normalized(oldWidget.year) ||
         widget.repository != oldWidget.repository) {
       _clear();
+      _timer?.cancel();
+      if (widget.enabled && _normalized(widget.number).isNotEmpty &&
+          RegExp(r'^\d{1,4}\s*ق?$').hasMatch(_normalized(widget.year))) {
+        _timer = Timer(const Duration(milliseconds: 450), _lookup);
+      }
     }
   }
 
@@ -59,6 +72,8 @@ class _PreviousHearingLookupState extends State<PreviousHearingLookup>
   }
 
   Future<void> _lookup() async {
+    _timer?.cancel();
+    if (!mounted || !widget.enabled) return;
     final number = widget.number;
     final year = widget.year;
     if (_normalized(number).isEmpty ||

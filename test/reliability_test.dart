@@ -133,7 +133,7 @@ void main() {
         await db.execute('PRAGMA user_version = 1');
         await helper.close();
         final reopened = await helper.database;
-        expect(await reopened.getVersion(), 2);
+        expect(await reopened.getVersion(), 3);
         final indexes = await reopened.rawQuery(
           "PRAGMA index_list('sessions')",
         );
