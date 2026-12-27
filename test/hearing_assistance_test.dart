@@ -9,6 +9,7 @@ import 'package:agenda/features/daily_schedule/data/repositories/session_reposit
 import 'package:agenda/features/daily_schedule/presentation/providers/session_provider.dart';
 import 'package:agenda/features/daily_schedule/presentation/screens/add_edit_session_screen.dart';
 import 'package:agenda/features/daily_schedule/presentation/widgets/previous_hearing_lookup.dart';
+import 'package:agenda/features/daily_schedule/presentation/screens/decision_sheet.dart';
 import 'package:agenda/features/settings/presentation/screens/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -66,15 +67,15 @@ Widget host(Widget child) => MaterialApp(
 );
 
 Finder field(String label) {
-  if (label == 'رقم الدعوى') return find.byType(TextFormField).at(2);
-  if (label == 'السنة') return find.byType(TextFormField).at(3);
-  if (label == 'اسم المحكمة') return find.byType(TextFormField).at(0);
-  if (label == 'الدائرة') return find.byType(TextFormField).at(1);
+  if (label == 'رقم الدعوى') return find.byType(TextFormField).at(0);
+  if (label == 'السنة') return find.byType(TextFormField).at(1);
+  if (label == 'اسم المحكمة') return find.byType(TextFormField).at(2);
+  if (label == 'الدائرة') return find.byType(TextFormField).at(3);
   if (label == 'اسم الموكل') return find.byType(TextFormField).at(4);
-  if (label == 'اسم الخصم') return find.byType(TextFormField).at(6);
-  if (label == 'الجلسة السابقة') return find.byType(TextFormField).at(8);
-  if (label == 'القرار الحالي') return find.byType(TextFormField).at(9);
-  if (label == 'ملاحظات') return find.byType(TextFormField).at(10);
+  if (label == 'اسم الخصم') return find.byType(TextFormField).at(5);
+  if (label == 'الجلسة السابقة') return find.byType(TextFormField).at(9);
+  if (label == 'القرار الحالي') return find.byType(TextFormField).at(10);
+  if (label == 'ملاحظات') return find.byType(TextFormField).at(11);
   return find.byType(TextFormField).first;
 }
 
@@ -132,6 +133,8 @@ Future<void> openForm(
   await tester.pumpAndSettle();
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
+  await tester.tap(find.text('تفاصيل إضافية'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> lookup(
@@ -186,12 +189,12 @@ void main() {
     await tester.tap(find.text('بيانات المحكمة والدعوى').first);
     await tester.pumpAndSettle();
     expect(value(tester, 'اسم المحكمة'), 'محكمة');
-    await tester.enterText(find.byType(TextFormField).at(5), 'مست');
+    await tester.enterText(find.byType(TextFormField).at(7), 'مست');
     await tester.pumpAndSettle();
     expect(find.text('مستأنف'), findsOneWidget);
     await tester.tap(find.text('مستأنف'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(find.byType(TextFormField).at(5)).controller!.text, 'مستأنف');
+    expect(tester.widget<TextFormField>(find.byType(TextFormField).at(7)).controller!.text, 'مستأنف');
   });
 
   test('D E F: exact normalized number/year and distinct court, circuit and parties', () async {
@@ -397,6 +400,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('retrieve-hearing')));
       await tester.pump();
       await tester.tap(find.byType(BackButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.tap(find.text('تجاهل'));
       await tester.pumpAndSettle();
       controlled.requests.last.completeError(StateError('late failure'));
       await tester.pumpAndSettle();
@@ -463,10 +469,36 @@ void main() {
     },
   );
 
+  testWidgets('Save a decision, retain the day and update pending count', (tester) async {
+    final provider = SessionProvider(repository: repository, autoLoad: false);
+    addTearDown(provider.dispose);
+    final day = provider.selectedDate;
+    await tester.runAsync(() async {
+      await repository.saveHearing(hearing().copyWith(sessionDate: day));
+      await provider.loadSessions();
+    });
+    provider.togglePending();
+    expect(provider.pendingCount, 1);
+    await tester.pumpWidget(host(Scaffold(body: Builder(builder: (context) =>
+      TextButton(onPressed: () => showDecision(context, provider, provider.sessions.single),
+        child: const Text('تسجيل القرار'))))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل القرار'));
+    await waitFor(tester, () => find.text('حفظ القرار').evaluate().isNotEmpty);
+    await tester.enterText(find.byType(TextField).first, 'حكم برفض الدعوى');
+    await tester.tap(find.text('حفظ القرار'));
+    await waitFor(tester, () => find.text('حفظ القرار').evaluate().isEmpty);
+    expect(provider.selectedDate, day);
+    expect(provider.pendingOnly, isTrue);
+    expect(provider.visibleSessions, isEmpty);
+    expect(provider.sessions.single.decision, 'حكم برفض الدعوى');
+    expect(provider.pendingCount, 0);
+  });
+
   testWidgets('Suggestions only appear for new hearings', (tester) async {
     await openForm(tester, repository, editing: hearing().copyWith(id: 1));
     expect(find.byType(PreviousHearingLookup), findsNothing);
-    expect(find.byTooltip('تأجيل مع حفظ الجلسة السابقة'), findsOneWidget);
+    expect(find.byTooltip('سجل جلسات القضية'), findsOneWidget);
   });
 
   testWidgets(

@@ -17,7 +17,7 @@ class SessionReportColumns {
         .join('\n');
     final date = ArabicFormat.parseDate(value('session_date'));
     return [
-      fields([('previous_session', 'السابقة'), ('decision', 'القرار'), ('notes', 'ملاحظات')]),
+      fields([('previous_session', 'السابقة'), ('hearing_task', 'المطلوب'), ('decision', 'القرار'), ('notes', 'ملاحظات')]),
       fields([('client_name', 'الموكل'), ('client_capacity', 'صفته'), ('opponent_name', 'الخصم'), ('opponent_capacity', 'صفته')]),
       date == null ? value('session_date') : ArabicFormat.date(date),
       '${value('court_name')}\n${value('circuit')}\nرقم ${value('case_number')} لسنة ${value('case_year')}',

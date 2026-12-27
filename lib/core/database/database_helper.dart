@@ -1,3 +1,5 @@
+import 'dart:convert';
+import '../utils/arabic_format.dart';
 import '../security/secret_vault.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
@@ -57,7 +59,7 @@ class DatabaseHelper {
       }
       return await openDatabase(
         path,
-        version: 2,
+        version: 3,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onOpen: (db) async {
@@ -165,10 +167,50 @@ class DatabaseHelper {
       )
     ''');
     await _indexes(db);
+    await _hearingFields(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _indexes(db);
+    if (oldVersion < 3) await _hearingFields(db);
+  }
+
+  Future<void> _hearingFields(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(sessions)');
+    for (final field in ['case_id INTEGER', 'parent_id INTEGER', "hearing_task TEXT NOT NULL DEFAULT ''"]) {
+      if (!columns.any((c) => c['name'] == field.split(' ').first)) {
+        await db.execute('ALTER TABLE sessions ADD COLUMN $field');
+      }
+    }
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_case ON sessions(case_id)');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_parent ON sessions(parent_id)');
+    await linkLegacyHearings(db);
+  }
+
+  // Only group complete, identical historical records. Never infer a parent.
+  static Future<void> linkLegacyHearings(DatabaseExecutor db) async {
+    final rows = await db.query('sessions', columns: [
+      'id', 'case_number', 'case_year', 'court_name', 'circuit',
+      'client_name', 'opponent_name',
+    ], where: 'case_id IS NULL', orderBy: 'id');
+    final groups = <String, int>{};
+    final batch = db.batch();
+    for (final row in rows) {
+      final id = row['id'] as int;
+      final key = hearingKey(row);
+      final group = key == null ? id : groups.putIfAbsent(key, () => id);
+      batch.update('sessions', {'case_id': group}, where: 'id = ?', whereArgs: [id]);
+    }
+    if (rows.isNotEmpty) await batch.commit(noResult: true);
+  }
+
+  static String? hearingKey(Map<String, dynamic> row) {
+    final fields = [
+      for (final key in ['case_number', 'case_year', 'court_name', 'circuit',
+        'client_name', 'opponent_name'])
+        ArabicFormat.normalize((row[key] ?? '').toString()).trim(),
+    ];
+    return fields.contains('') ? null : jsonEncode(fields);
   }
 
   Future<void> _indexes(DatabaseExecutor db) async {

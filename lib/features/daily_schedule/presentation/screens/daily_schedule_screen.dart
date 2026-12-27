@@ -16,6 +16,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../data/models/session_model.dart';
 import '../providers/session_provider.dart';
 import 'add_edit_session_screen.dart';
+import 'decision_sheet.dart';
+import 'case_history_dialog.dart';
 
 /// الشاشة اليومية للأجندة القضائية بتصميم Juris Modern
 class DailyScheduleScreen extends StatefulWidget {
@@ -33,7 +35,7 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
 
   Future<void> _addToCalendar(SessionProvider provider) async {
     if (_exporting) return;
-    final sessions = List<Session>.from(provider.sessions);
+    final sessions = List<Session>.from(provider.visibleSessions);
     if (sessions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: ArabicText('لا توجد جلسات لإضافتها.')));
       return;
@@ -73,7 +75,7 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
         return {
           'sourceKey': '${s.id}:${s.createdAt.toIso8601String()}',
           'title': ArabicFormat.digits('جلسة ${s.caseNumber} لسنة ${s.caseYear}'),
-          'description': ArabicFormat.digits('الموكل: ${s.clientName}\nالدائرة: ${s.circuit}\n${s.notes}'),
+          'description': ArabicFormat.digits('الموكل: ${s.clientName}\nالدائرة: ${s.circuit}\n${s.hearingTask}\n${s.notes}'),
           'location': s.courtName,
           'start': start.millisecondsSinceEpoch,
           'end': start.add(const Duration(days: 1)).millisecondsSinceEpoch,
@@ -102,7 +104,7 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final sessions = List<Session>.from(provider.sessions);
+      final sessions = List<Session>.from(provider.visibleSessions);
       final bytes = format == 'pdf'
           ? await ScheduleExport.pdf(
               sessions,
@@ -229,7 +231,7 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<SessionProvider>();
     final selectedDate = provider.selectedDate;
-    final sessions = provider.sessions;
+    final sessions = provider.visibleSessions;
     final isLoading = provider.isLoading;
 
     // Dates calculations
@@ -259,7 +261,16 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
                   const SizedBox(height: 16),
 
                   // --- Search and Filter Bar ---
-                  _buildSearchAndFilterBar(provider, sessions.length),
+                  _buildSearchAndFilterBar(provider, provider.sessions.length),
+                  if (!isLoading && provider.sessions.isNotEmpty)
+                    Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      ArabicText('تم تسجيل القرار ${provider.sessions.length - provider.pendingCount}'),
+                      FilterChip(
+                        selected: provider.pendingOnly,
+                        onSelected: (_) => provider.togglePending(),
+                        label: ArabicText('بدون قرار ${provider.pendingCount}'),
+                      ),
+                    ]),
                   const SizedBox(height: 16),
 
                   // --- Hearings Table Section ---
@@ -270,6 +281,9 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
                     )
                   else if (provider.errorMessage != null)
                     _buildErrorState(provider.errorMessage!)
+                  else if (sessions.isEmpty && provider.pendingOnly)
+                    TextButton(onPressed: provider.togglePending,
+                      child: const ArabicText('تم تسجيل كل القرارات • عرض الكل'))
                   else if (sessions.isEmpty)
                     _buildEmptyState(provider)
                   else
@@ -673,15 +687,7 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onLongPress: () => _delete(session),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => AddEditSessionScreen(
-                session: session,
-                initialDate: session.sessionDate,
-              ),
-            ),
-          ),
+          onTap: () => _edit(session),
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -785,11 +791,11 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
 
                                   if (session.previousSession.isNotEmpty) ...[
                                     const SizedBox(height: 8),
-                                    const ArabicText('سابق الجلسة:', style: TextStyle(fontSize: 10, color: Colors.black45, fontWeight: FontWeight.w600)),
+                                    const ArabicText('القرار السابق:', style: TextStyle(fontSize: 10, color: Colors.black45, fontWeight: FontWeight.w600)),
                                     ArabicText(
                                       session.previousSession,
                                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textLight),
-                                      maxLines: 1,
+                                      maxLines: 4,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ]
@@ -799,7 +805,27 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
                           ],
                         ),
 
-                        // Action Footer
+                        if (session.nextHearing != null)
+                          Align(alignment: AlignmentDirectional.centerStart,
+                            child: ArabicText('الجلسة التالية: ${ArabicFormat.date(session.nextHearing!)}',
+                              style: const TextStyle(color: AppColors.primaryOlive))),
+                        if (session.hearingTask.isNotEmpty)
+                          Align(alignment: AlignmentDirectional.centerStart,
+                            child: ArabicText('المطلوب: ${session.hearingTask}',
+                              style: const TextStyle(fontWeight: FontWeight.bold))),
+                        if (session.decision.trim().isEmpty)
+                          const Align(alignment: AlignmentDirectional.centerStart,
+                            child: ArabicText('لم يُسجل القرار', style: TextStyle(color: Color(0xff975200)))),
+                        Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+                          FilledButton(
+                            onPressed: () => showDecision(context, context.read<SessionProvider>(), session),
+                            child: ArabicText(session.decision.trim().isEmpty ? 'تسجيل القرار' : 'تعديل القرار')),
+                          TextButton(onPressed: () => _edit(session), child: const ArabicText('تعديل')),
+                          TextButton(onPressed: () => showDialog<void>(context: context,
+                            builder: (_) => CaseHistoryDialog(session: session,
+                              repository: context.read<SessionProvider>().repository)),
+                            child: const ArabicText('سجل الجلسات')),
+                        ]),
                         if (session.notes.isNotEmpty) ...[
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
@@ -830,6 +856,11 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
         ),
       ),
     );
+  }
+
+  void _edit(Session session) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        AddEditSessionScreen(session: session, initialDate: session.sessionDate)));
   }
 
   Widget _buildEmptyState(SessionProvider provider) {

@@ -7,13 +7,14 @@ import '../../data/repositories/session_repository.dart';
 
 class CaseHistoryDialog extends StatefulWidget {
   final Session session;
-  const CaseHistoryDialog({super.key, required this.session});
+  final SessionRepository? repository;
+  const CaseHistoryDialog({super.key, required this.session, this.repository});
   @override
   State<CaseHistoryDialog> createState() => _CaseHistoryDialogState();
 }
 
 class _CaseHistoryDialogState extends State<CaseHistoryDialog> {
-  late Future<List<Session>> _history = SessionRepository().caseHistory(
+  late Future<List<Session>> _history = (widget.repository ?? SessionRepository()).caseHistory(
     widget.session,
   );
   @override
@@ -34,7 +35,7 @@ class _CaseHistoryDialogState extends State<CaseHistoryDialog> {
                 const ArabicText('تعذر تحميل سجل الجلسات.'),
                 TextButton(
                   onPressed: () => setState(
-                    () => _history = SessionRepository().caseHistory(
+                    () => _history = (widget.repository ?? SessionRepository()).caseHistory(
                       widget.session,
                     ),
                   ),
@@ -50,11 +51,11 @@ class _CaseHistoryDialogState extends State<CaseHistoryDialog> {
             itemCount: snapshot.data!.length,
             separatorBuilder: (_, _) => const Divider(),
             itemBuilder: (_, index) {
-              final session = snapshot.data![index];
+              final session = snapshot.data![snapshot.data!.length - 1 - index];
               return ListTile(
                 title: ArabicText(ArabicFormat.date(session.sessionDate)),
                 subtitle: ArabicText(
-                  '${session.decision.isEmpty ? 'لم يسجل قرار' : session.decision}\n${session.notes}',
+                  '${session.decision.isNotEmpty ? session.decision : session.sessionDate.isAfter(DateTime.now()) ? 'جلسة قادمة' : 'لم يسجل قرار'}\n${session.hearingTask}\n${session.notes}',
                 ),
               );
             },

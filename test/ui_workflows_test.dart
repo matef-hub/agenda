@@ -190,7 +190,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final number = find.byType(TextFormField).at(2);
+      final number = find.byType(TextFormField).first;
       await tester.enterText(number, '١٢٣٤');
       await tester.pumpAndSettle();
       final outerScroll = find
@@ -204,6 +204,8 @@ void main() {
       await tester.tap(
         find.text('استرجاع البيانات السابقة', skipOffstage: false),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('استخدام هذه البيانات', skipOffstage: false));
       await tester.pumpAndSettle();
       await tester.tap(find.text('استخدام هذه البيانات', skipOffstage: false));
       await tester.pumpAndSettle();

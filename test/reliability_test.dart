@@ -133,7 +133,7 @@ void main() {
         await db.execute('PRAGMA user_version = 1');
         await helper.close();
         final reopened = await helper.database;
-        expect(await reopened.getVersion(), 2);
+        expect(await reopened.getVersion(), 3);
         final indexes = await reopened.rawQuery(
           "PRAGMA index_list('sessions')",
         );
@@ -152,6 +152,70 @@ void main() {
       }
     },
   );
+
+  test('v2 upgrade preserves every old column, ids and separate parties', () async {
+    final dir = await Directory.systemTemp.createTemp('agenda-v2');
+    final path = '${dir.path}/old.db';
+    final helper = DatabaseHelper.forTesting(path);
+    try {
+      final legacy = await openDatabase(path, version: 2, onCreate: (db, _) async {
+        await db.execute('''CREATE TABLE sessions(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, court_name TEXT, circuit TEXT,
+          case_number TEXT, case_year INTEGER, client_name TEXT, client_capacity TEXT,
+          opponent_name TEXT, opponent_capacity TEXT, previous_session TEXT,
+          decision TEXT, notes TEXT, session_date TEXT, created_at TEXT, updated_at TEXT)''');
+      });
+      for (final day in [1, 2, 3]) {
+        final row = sample(DateTime(2026, 10, day)).copyWith(
+          decision: 'مطلوب / قرار قديم', notes: 'ملاحظات',
+          clientName: day == 3 ? 'آخر' : 'موكل').toMap()..remove('hearing_task');
+        await legacy.insert('sessions', row);
+      }
+      final old = await legacy.query('sessions', orderBy: 'id');
+      await legacy.close();
+      final rows = await (await helper.database).query('sessions', orderBy: 'id');
+      expect(rows.length, old.length);
+      for (var i = 0; i < old.length; i++) {
+        for (final key in old[i].keys) {
+          expect(rows[i][key], old[i][key]);
+        }
+      }
+      expect(rows[0]['case_id'], rows[1]['case_id']);
+      expect(rows[0]['case_id'], isNot(rows[2]['case_id']));
+    } finally {
+      await helper.close();
+      await dir.delete(recursive: true);
+    }
+  });
+
+  test('decision and next task are atomic, linked and editable', () async {
+    final db = DatabaseHelper.forTesting(inMemoryDatabasePath);
+    addTearDown(db.close);
+    final repo = SessionRepository(database: db);
+    final day = DateTime(2026, 10, 24);
+    final id = await repo.saveHearing(sample(day).copyWith(hearingTask: 'الأصل'));
+    final current = (await repo.getSession(id))!;
+    await expectLater(repo.saveHearing(sample(day)), throwsA(isA<DuplicateHearing>()));
+    final next = DateTime(2026, 11, 1);
+    final existing = await repo.saveHearing(sample(next));
+    await expectLater(repo.recordDecision(current, 'قرار', nextDate: next),
+      throwsA(isA<DuplicateHearing>()));
+    expect((await repo.getSession(id))!.decision, isEmpty);
+    await repo.deleteSession(existing);
+    await repo.recordDecision(current, 'تأجيل للإعلان', nextDate: next, task: 'إعلان');
+    expect((await repo.getSessionsForDate(day)).single.nextHearing, next);
+    final child = (await repo.following(id))!;
+    expect(child.hearingTask, 'إعلان');
+    expect(child.previousSession, contains('تأجيل للإعلان'));
+    expect(child.decision, isEmpty);
+    expect(child.clientName, current.clientName);
+    await repo.updateSession(child.copyWith(circuit: 'دائرة جديدة', clientName: 'تصحيح'));
+    await repo.recordDecision((await repo.getSession(id))!, 'قرار مصحح');
+    expect((await repo.following(id))!.previousSession, contains('قرار مصحح'));
+    await repo.recordDecision((await repo.following(id))!, 'حكم');
+    expect(await repo.caseHistory(current), hasLength(2));
+    expect((await repo.getSession(id))!.hearingTask, 'الأصل');
+  });
 
   test('Postponement preserves original hearing and rejects stale duplicate requests', () async {
     final db = DatabaseHelper.forTesting(inMemoryDatabasePath);
@@ -256,6 +320,15 @@ void main() {
       final payload = jsonDecode(
         await PasswordCipher.decrypt(encoded, password),
       ) as Map<String, dynamic>;
+      payload['version'] = 2;
+      for (final row in payload['tables']['sessions'] as List) {
+        row.remove('case_id');
+        row.remove('parent_id');
+        row.remove('hearing_task');
+      }
+      final legacy = await PasswordCipher.encrypt(jsonEncode(payload), password);
+      await service.restore(await service.read(legacy, password));
+      expect((await helper.queryAll('sessions')).single['case_id'], isNotNull);
       (payload['tables'] as Map).remove('sessions');
       final invalid = await PasswordCipher.encrypt(
         jsonEncode(payload),

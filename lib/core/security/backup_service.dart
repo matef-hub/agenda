@@ -20,7 +20,7 @@ class BackupService {
     return PasswordCipher.encrypt(
       jsonEncode({
         'format': 'judicial-agenda',
-        'version': 2,
+        'version': 3,
         'created_at': DateTime.now().toUtc().toIso8601String(),
         'tables': tables,
       }),
@@ -40,7 +40,7 @@ class BackupService {
     );
     if (payload is! Map ||
         payload['format'] != 'judicial-agenda' ||
-        payload['version'] != 2 ||
+        ![2, 3].contains(payload['version']) ||
         payload['tables'] is! Map) {
       throw const FormatException('نسخة غير متوافقة');
     }
@@ -63,6 +63,9 @@ class BackupService {
       for (final raw in rawRows) {
         if (raw is! Map) throw const FormatException('سجل غير صالح');
         final row = Map<String, dynamic>.from(raw);
+        if (table == 'sessions' && payload['version'] == 2) {
+          row.addAll({'case_id': null, 'parent_id': null, 'hearing_task': ''});
+        }
         if (row.length != columns.length ||
             !columns.keys.every(row.containsKey)) {
           throw const FormatException('حقول غير متوافقة');
@@ -126,6 +129,7 @@ class BackupService {
         for (final row in prepared[table]!) {
           await txn.insert(table, row);
         }
+        if (table == 'sessions') await DatabaseHelper.linkLegacyHearings(txn);
       }
     });
   }

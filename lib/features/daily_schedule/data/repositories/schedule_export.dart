@@ -119,7 +119,7 @@ class ScheduleExport {
         'DTEND;VALUE=DATE:${day(ArabicFormat.shiftDay(s.sessionDate, 1))}',
         'SUMMARY:${escape(ArabicFormat.digits('جلسة ${s.caseNumber} لسنة ${s.caseYear}'))}',
         'LOCATION:${escape(ArabicFormat.digits(s.courtName))}',
-        'DESCRIPTION:${escape(ArabicFormat.digits('الموكل: ${s.clientName}\nالدائرة: ${s.circuit}\n${s.notes}'))}',
+        'DESCRIPTION:${escape(ArabicFormat.digits('الموكل: ${s.clientName}\nالدائرة: ${s.circuit}\n${s.hearingTask}\n${s.notes}'))}',
         'BEGIN:VALARM',
         'TRIGGER:-P1D',
         'ACTION:DISPLAY',

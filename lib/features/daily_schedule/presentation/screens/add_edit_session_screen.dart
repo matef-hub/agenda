@@ -10,6 +10,7 @@ import '../../data/repositories/session_repository.dart';
 import '../providers/session_provider.dart';
 import '../widgets/previous_hearing_lookup.dart';
 import 'case_history_dialog.dart';
+import 'decision_sheet.dart';
 
 class AddEditSessionScreen extends StatefulWidget {
   final Session? session;
@@ -43,11 +44,20 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   late TextEditingController _notesController;
 
   late DateTime _selectedDate;
+  late final TextEditingController _task;
+  int? _selectedCase;
+  bool _dirty = false;
+
+  Future<void> _close() async {
+    if (_isSaving) return;
+    if (_dirty && !await confirmDiscard(context)) return;
+    if (mounted) Navigator.pop(context);
+  }
   bool _isSaving = false;
   final _clientCapacityFocus = FocusNode();
   final _opponentCapacityFocus = FocusNode();
   List<String> _capacities = [];
-  final List<bool> _expanded = [true, true, true, true];
+  final List<bool> _expanded = [true, true, true, false];
   late final _repository = widget.repository ?? SessionRepository();
 
   Future<void> _loadCapacities() async {
@@ -131,15 +141,19 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   );
 
   void _lookupKeyChanged() {
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _selectedCase = null);
   }
 
   void _usePreviousDetails(Session source) {
+    _selectedCase = source.caseId;
+    _dirty = true;
     for (final (controller, value) in [
       (_courtController, source.courtName),
       (_circuitController, source.circuit),
       (_clientNameController, source.clientName),
       (_opponentNameController, source.opponentName),
+      (_clientCapacityController, source.clientCapacity),
+      (_opponentCapacityController, source.opponentCapacity),
     ]) {
       if (controller.text.trim().isEmpty) {
         controller.text = ArabicFormat.digits(value);
@@ -179,6 +193,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       text: widget.session?.previousSession,
     );
     _decisionController = TextEditingController(text: widget.session?.decision);
+    _task = TextEditingController(text: widget.session?.hearingTask);
     _notesController = TextEditingController(text: widget.session?.notes);
 
     for (final controller in [
@@ -193,6 +208,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       _prevSessionController,
       _decisionController,
       _notesController,
+      _task,
     ]) {
       controller.text = ArabicFormat.digits(controller.text);
     }
@@ -219,6 +235,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
     _opponentCapacityController.dispose();
     _prevSessionController.dispose();
     _decisionController.dispose();
+    _task.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -249,6 +266,9 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
 
       final session = Session(
         id: widget.session?.id,
+        caseId: widget.session?.caseId ?? _selectedCase,
+        parentId: widget.session?.parentId,
+        hearingTask: _task.text.trim(),
         courtName: ArabicFormat.normalize(_courtController.text.trim()),
         circuit: ArabicFormat.normalize(_circuitController.text.trim()),
         caseNumber: ArabicFormat.normalize(_caseNumberController.text.trim()),
@@ -273,113 +293,29 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       );
 
       final provider = context.read<SessionProvider>();
-      final saved = widget.session == null
-          ? await provider.addSession(session)
-          : await provider.updateSession(session);
-      if (!mounted) return;
-      if (saved) {
-        Navigator.pop(context);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: ArabicText(provider.errorMessage ?? 'تعذر حفظ الجلسة'),
-            backgroundColor: AppColors.accentRed,
-          ),
-        );
+      Future<int> write(bool allow) => provider.repository.saveHearing(session,
+          expectedUpdate: widget.session?.updatedAt, allowDuplicate: allow);
+      int saved;
+      try {
+        saved = await write(false);
+      } on DuplicateHearing catch (duplicate) {
+        if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
+        saved = await write(true);
       }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  Future<void> _postpone() async {
-    if (_isSaving || widget.session == null) return;
-    final original = widget.session!;
-    final next = ArabicFormat.shiftDay(original.sessionDate, 1);
-    if (next.year >= 2200) return;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: next,
-      firstDate: next,
-      lastDate: DateTime(2200),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.brand800,
-              onPrimary: Colors.white,
-              onSurface: AppColors.brand900,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (!mounted || date == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const ArabicText(
-          'تأجيل الجلسة',
-          style: TextStyle(
-            color: AppColors.brand900,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: ArabicText(
-          'سيُحفظ قرار التأجيل في الجلسة الأصلية وتُضاف جلسة بتاريخ ${ArabicFormat.date(date)} باستخدام آخر بيانات محفوظة. احفظ أي تعديلات في النموذج أولًا.',
-          style: const TextStyle(fontSize: 13, color: AppColors.textLight),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const ArabicText(
-              'إلغاء',
-              style: TextStyle(color: AppColors.textLight),
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.brand800,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const ArabicText(
-              'تأكيد التأجيل',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || confirmed != true) return;
-    final provider = context.read<SessionProvider>();
-    setState(() => _isSaving = true);
-    try {
-      await _repository.postpone(original, date);
-      provider.setSelectedDate(date);
+      if (saved == 0) throw StateError('Missing hearing');
+      await provider.loadSessions();
       if (mounted) Navigator.pop(context);
-    } catch (e) {
-      debugPrint('Postpone failed: $e');
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: ArabicText(
-              'تعذر التأجيل. أعد فتح الجلسة ثم حاول مرة أخرى.',
-            ),
-            backgroundColor: AppColors.accentRed,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: ArabicText(
+          error is ArgumentError ? error.message.toString() : 'تعذر الحفظ. راجع الجلسة وأعد المحاولة.')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  Future<void> _selectDate(BuildContext context) async {
+  Future<void> _selectDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -399,7 +335,20 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       },
     );
     if (mounted && picked != null && picked != _selectedDate) {
+      if (widget.session != null) {
+        final move = await showDialog<bool>(context: context, builder: (ctx) =>
+          AlertDialog(
+            title: const ArabicText('تصحيح تاريخ الجلسة؟'),
+            content: const ArabicText('سيُنقل الموعد نفسه. للتأجيل استخدم «تسجيل القرار» من الرول للحفاظ على الجلسة الحالية.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const ArabicText('رجوع')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const ArabicText('تصحيح التاريخ')),
+            ],
+          ));
+        if (move != true || !mounted) return;
+      }
       setState(() {
+        _dirty = true;
         _selectedDate = picked;
       });
     }
@@ -408,7 +357,8 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_isSaving,
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) { if (!popped) _close(); },
       child: Scaffold(
         backgroundColor: AppColors.paperCream,
         appBar: AppBar(
@@ -451,18 +401,6 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
           actions: [
             if (widget.session != null) ...[
               IconButton(
-                tooltip: 'تأجيل مع حفظ الجلسة السابقة',
-                icon: const Icon(Icons.event_repeat, color: AppColors.brand800),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surfaceContainerLowest,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: AppColors.brand100),
-                  ),
-                ),
-                onPressed: _isSaving ? null : _postpone,
-              ),
-              IconButton(
                 tooltip: 'سجل جلسات القضية',
                 icon: const Icon(Icons.history, color: AppColors.brand800),
                 style: IconButton.styleFrom(
@@ -477,7 +415,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     : () => showDialog(
                         context: context,
                         builder: (_) =>
-                            CaseHistoryDialog(session: widget.session!),
+                            CaseHistoryDialog(session: widget.session!, repository: _repository),
                       ),
               ),
               const SizedBox(width: 8),
@@ -486,6 +424,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
         ),
         body: Form(
           key: _formKey,
+          onChanged: () => _dirty = true,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               16,
@@ -516,7 +455,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     children: [
                       InkWell(
                         key: const ValueKey('hearing-date'),
-                        onTap: _isSaving ? null : () => _selectDate(context),
+                        onTap: _isSaving ? null : _selectDate,
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -586,6 +525,13 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
 
+                      Row(children: [
+                        Expanded(flex: 3, child: _buildModernRequiredField(
+                          _caseNumberController, 'رقم الدعوى', 'مثال: 5428', Icons.numbers)),
+                        const SizedBox(width: 10),
+                        Expanded(flex: 2, child: _buildModernRequiredField(
+                          _caseYearController, 'السنة', '2026 أو 70ق', null)),
+                      ]),
                       if (widget.session == null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -599,191 +545,24 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                           ),
                         ),
 
-                      _buildModernRequiredField(
-                        _courtController,
-                        'اسم المحكمة',
-                        'مثال: محكمة الاستئناف - القاهرة الجديدة',
-                        Icons.gavel,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: _buildModernRequiredField(
-                              _circuitController,
-                              'الدائرة',
-                              'مثال: مدني كلي 3',
-                              Icons.domain,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 2,
-                            child: _buildModernRequiredField(
-                              _caseNumberController,
-                              'رقم الدعوى',
-                              'مثال: 5428',
-                              Icons.numbers,
-                              keyboardType: TextInputType.text,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 1,
-                            child: _buildModernRequiredField(
-                              _caseYearController,
-                              'السنة',
-                              'مثال: 2026 أو 70ق',
-                              null,
-                              keyboardType: TextInputType.text,
-                            ),
-                          ),
-                        ],
-                      ),
+                      _buildModernOptionalField(_courtController, 'اسم المحكمة', 'اسم المحكمة', Icons.gavel),
+                      const SizedBox(height: 10),
+                      _buildModernOptionalField(_circuitController, 'الدائرة', 'مثال: مدني كلي 3', Icons.domain),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // --- 3. Litigant Parties ---
-              _collapsible(
-                2,
-                'أطراف الخصومة والوكالة',
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.brand100),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-
-                      // Client
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.brand800,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const ArabicText(
-                                'الموكل (طرفنا)',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.brand800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 7,
-                            child: _buildModernRequiredField(
-                              _clientNameController,
-                              '',
-                              'اسم الموكل رباعي',
-                              Icons.person,
-                              showLabel: false,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 5,
-                            child: _capacityField(
-                              _clientCapacityController,
-                              _clientCapacityFocus,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Divider(height: 1, color: AppColors.brand50),
-                      ), // Serves as separator
-                      // Opponent
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.secondaryGold,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const ArabicText(
-                                'الخصم (الطرف المقابل)',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.secondaryGold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 7,
-                            child: _buildModernRequiredField(
-                              _opponentNameController,
-                              '',
-                              'اسم الخصم / الشركة',
-                              Icons.person_outline,
-                              showLabel: false,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 5,
-                            child: _capacityField(
-                              _opponentCapacityController,
-                              _opponentCapacityFocus,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
+              _collapsible(2, 'أطراف الخصومة والوكالة', Column(children: [
+                _buildModernOptionalField(_clientNameController, 'اسم الموكل', 'الموكل', Icons.person),
+                const SizedBox(height: 10),
+                _buildModernOptionalField(_opponentNameController, 'اسم الخصم', 'الخصم', Icons.person_outline),
+              ])),
+              const SizedBox(height: 14),
+              _buildModernOptionalField(_task, 'المطلوب بالجلسة', 'مثال: تقديم أصل العقد', Icons.assignment, maxLines: 2),
               // --- 4. Procedures & Hearing Decision ---
               _collapsible(
                 3,
-                'سير الإجراءات والقرارات',
+                'تفاصيل إضافية',
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -802,6 +581,12 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
 
+                      const ArabicText('صفة الموكل'),
+                      _capacityField(_clientCapacityController, _clientCapacityFocus),
+                      const SizedBox(height: 10),
+                      const ArabicText('صفة الخصم'),
+                      _capacityField(_opponentCapacityController, _opponentCapacityFocus),
+                      const SizedBox(height: 12),
                       _buildModernOptionalField(
                         _prevSessionController,
                         'الجلسة السابقة (القرار / التاريخ)',
@@ -811,7 +596,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                       const SizedBox(height: 12),
                       _buildModernOptionalField(
                         _decisionController,
-                        'القرار الصادر / المطلوب بالجلسة',
+                        'القرار الصادر',
                         'القرار الصادر في الجلسة، منطوق الحكم، أو ما تقرر اتخاذه...',
                         null,
                         maxLines: 2,
@@ -821,7 +606,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const ArabicText(
-                            'ملاحظات ومهام مطلوبة',
+                            'ملاحظات',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -900,7 +685,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                 Expanded(
                   flex: 1,
                   child: OutlinedButton(
-                    onPressed: _isSaving ? null : () => Navigator.pop(context),
+                    onPressed: _isSaving ? null : _close,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.textDark,
                       padding: const EdgeInsets.symmetric(vertical: 14),
