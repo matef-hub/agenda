@@ -47,6 +47,21 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   late final TextEditingController _task;
   int? _selectedCase;
   bool _dirty = false;
+  DateTime? _priorDate;
+  String _priorDecision = '';
+  Future<void> _prior() async {
+    final value = await showDialog<(DateTime, String)>(
+      context: context, barrierDismissible: false,
+      builder: (_) => PriorHearingDialog(before: _selectedDate,
+        date: _priorDate, decision: _priorDecision),
+    );
+    if (!mounted || value == null) return;
+    setState(() {
+      _dirty = true;
+      _priorDate = ArabicFormat.day(value.$1);
+      _priorDecision = value.$2;
+    });
+  }
 
   Future<void> _close() async {
     if (_isSaving) return;
@@ -283,9 +298,9 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
         opponentCapacity: ArabicFormat.normalize(
           _opponentCapacityController.text.trim(),
         ),
-        previousSession: ArabicFormat.normalize(
-          _prevSessionController.text.trim(),
-        ),
+        previousSession: _prevSessionController.text == ArabicFormat.digits(widget.session?.previousSession ?? '')
+            ? widget.session?.previousSession ?? ''
+            : ArabicFormat.normalize(_prevSessionController.text.trim()),
         decision: ArabicFormat.normalize(_decisionController.text.trim()),
         notes: ArabicFormat.normalize(_notesController.text.trim()),
         sessionDate: _selectedDate,
@@ -293,14 +308,23 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
       );
 
       final provider = context.read<SessionProvider>();
-      Future<int> write(bool allow) => provider.repository.saveHearing(session,
-          expectedUpdate: widget.session?.updatedAt, allowDuplicate: allow);
+      bool allowCurrent = false, allowPrior = false;
       int saved;
-      try {
-        saved = await write(false);
-      } on DuplicateHearing catch (duplicate) {
-        if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
-        saved = await write(true);
+      while (true) {
+        try {
+          saved = await provider.repository.saveHearing(session,
+            expectedUpdate: widget.session?.updatedAt,
+            allowDuplicate: allowCurrent, allowPriorDuplicate: allowPrior,
+            priorDate: _priorDate, priorDecision: _priorDecision);
+          break;
+        } on DuplicateHearing catch (duplicate) {
+          if (!mounted || !await confirmDuplicate(context, duplicate.existing)) return;
+          if (ArabicFormat.day(duplicate.existing.sessionDate) == _priorDate) {
+            allowPrior = true;
+          } else {
+            allowCurrent = true;
+          }
+        }
       }
       if (saved == 0) throw StateError('Missing hearing');
       await provider.loadSessions();
@@ -559,6 +583,19 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
               ])),
               const SizedBox(height: 14),
               _buildModernOptionalField(_task, 'المطلوب بالجلسة', 'مثال: تقديم أصل العقد', Icons.assignment, maxLines: 2),
+              Row(children: [
+                Expanded(child: OutlinedButton.icon(
+                  onPressed: _isSaving ? null : _prior,
+                  icon: const Icon(Icons.history, size: 18),
+                  label: ArabicText(_priorDate == null ? 'إضافة جلسة سابقة' :
+                    '${ArabicFormat.date(_priorDate!)} — $_priorDecision'),
+                )),
+                if (_priorDate != null) IconButton(tooltip: 'إلغاء الإضافة',
+                  onPressed: _isSaving ? null : () => setState(() {
+                    _priorDate = null;
+                    _priorDecision = '';
+                  }), icon: const Icon(Icons.close)),
+              ]),
               // --- 4. Procedures & Hearing Decision ---
               _collapsible(
                 3,
@@ -587,10 +624,11 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                       const ArabicText('صفة الخصم'),
                       _capacityField(_opponentCapacityController, _opponentCapacityFocus),
                       const SizedBox(height: 12),
-                      _buildModernOptionalField(
+                      if (widget.session?.previousSession.isNotEmpty ?? false)
+                        _buildModernOptionalField(
                         _prevSessionController,
-                        'الجلسة السابقة (القرار / التاريخ)',
-                        'تاريخ وقرار الجلسة السابقة',
+                        'بيان سابق محفوظ',
+                        'ملاحظات عن الجلسة السابقة',
                         Icons.restore,
                       ),
                       const SizedBox(height: 12),

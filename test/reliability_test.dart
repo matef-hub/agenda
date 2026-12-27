@@ -217,6 +217,35 @@ void main() {
     expect((await repo.getSession(id))!.hearingTask, 'الأصل');
   });
 
+  test('Prior decision, duplicate rollback and reversible grouping preserve records', () async {
+    final db = DatabaseHelper.forTesting(inMemoryDatabasePath);
+    addTearDown(db.close);
+    final repo = SessionRepository(database: db);
+    final prior = DateTime(2025, 1, 12);
+    final base = sample(DateTime(2026, 5, 20));
+    final id = await repo.saveHearing(base, priorDate: prior, priorDecision: 'للمستندات');
+    final anchor = (await repo.getSession(id))!;
+    final old = (await repo.getSessionsForDate(prior)).single;
+    expect(old.decision, 'للمستندات');
+    expect(anchor.decision, isEmpty);
+    expect(old.caseId, anchor.caseId);
+    await expectLater(repo.saveHearing(base.copyWith(sessionDate: DateTime(2026, 6, 1)),
+      priorDate: prior, priorDecision: 'مكرر'), throwsA(isA<DuplicateHearing>()));
+    expect(await db.queryAll('sessions'), hasLength(2));
+    final second = await repo.saveHearing(base.copyWith(
+      circuit: 'دائرة أخرى', sessionDate: DateTime(2026, 6, 10)));
+    await repo.recordDecision((await repo.getSession(second))!, 'تأجيل', nextDate: DateTime(2026, 7, 1));
+    final other = (await repo.getSession(second))!;
+    expect(other.caseId, isNot(anchor.caseId));
+    await repo.regroup(anchor, other, separate: false);
+    expect(await repo.caseHistory(anchor), hasLength(4));
+    await repo.regroup(anchor, (await repo.getSession(second))!, separate: true);
+    expect(await repo.caseHistory(anchor), hasLength(2));
+    expect(await repo.caseHistory((await repo.getSession(second))!), hasLength(2));
+    expect((await repo.getSession(second))!.decision, 'تأجيل');
+    expect((await repo.following(second))!.sessionDate, DateTime(2026, 7, 1));
+  });
+
   test('Postponement preserves original hearing and rejects stale duplicate requests', () async {
     final db = DatabaseHelper.forTesting(inMemoryDatabasePath);
     final repo = SessionRepository(database: db);

@@ -21,13 +21,14 @@ import 'case_history_dialog.dart';
 
 /// الشاشة اليومية للأجندة القضائية بتصميم Juris Modern
 class DailyScheduleScreen extends StatefulWidget {
-  const DailyScheduleScreen({super.key});
+  final bool embedded;
+  const DailyScheduleScreen({super.key, this.embedded = false});
 
   @override
-  State<DailyScheduleScreen> createState() => _DailyScheduleScreenState();
+  State<DailyScheduleScreen> createState() => DailyScheduleScreenState();
 }
 
-class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
+class DailyScheduleScreenState extends State<DailyScheduleScreen> {
   final _searchController = TextEditingController();
   Timer? _debounce;
   final _deleting = <int>{};
@@ -227,640 +228,258 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
     provider.setSelectedDate(newDate);
   }
 
+  static const ink = AppColors.primaryOlive;
+  static const gold = Color(0xff917323);
+  static const rule = BorderSide(color: Color(0xffc3c4ae), width: .75);
+  static const paper = Color(0xfffcfbf8);
+
+  void exportRoll(String value) {
+    final provider = context.read<SessionProvider>();
+    if (_exporting || provider.isLoading) return;
+    if (value == 'device_calendar') {
+      _addToCalendar(provider);
+    } else if (value == 'all_sessions_pdf') {
+      exportOfficeReport(context, section: 'sessions');
+    } else {
+      _export(value, provider);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<SessionProvider>();
-    final selectedDate = provider.selectedDate;
-    final sessions = provider.visibleSessions;
-    final isLoading = provider.isLoading;
-
-    // Dates calculations
-    final gregorianDay = AppDateUtils.getGregorianDay(selectedDate);
-    final gregorianMonth = AppDateUtils.getGregorianMonth(selectedDate);
-    final gregorianYear = AppDateUtils.getGregorianYear(selectedDate);
-    final hijriDay = AppDateUtils.getHijriDay(selectedDate);
-    final hijriMonth = AppDateUtils.getHijriMonth(selectedDate);
-    final hijriYear = AppDateUtils.getHijriYear(selectedDate);
-    final weekday = AppDateUtils.getWeekday(selectedDate);
-
+    final p = context.watch<SessionProvider>();
+    final day = p.selectedDate;
+    final sessions = p.visibleSessions;
+    final total = p.sessions.length;
+    final dates = [
+      '${AppDateUtils.getWeekday(day)} ${AppDateUtils.getGregorianDay(day)} ${AppDateUtils.getGregorianMonth(day)} ${AppDateUtils.getGregorianYear(day)}',
+      '${AppDateUtils.getHijriDay(day)} ${AppDateUtils.getHijriMonth(day)} ${AppDateUtils.getHijriYear(day)} هـ',
+    ];
+    final labels = [p.searchQuery.isEmpty ? 'كل الجلسات' : 'نتائج البحث', 'تم تسجيل القرار', 'بدون قرار'];
+    final counts = [total, total - p.pendingCount, p.pendingCount];
     return Scaffold(
-      backgroundColor: AppColors.paperCream,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                children: [
-                  // --- Dual Date Card ---
-                  _buildDualDateCard(
-                    provider,
-                    gregorianDay, gregorianMonth, gregorianYear,
-                    hijriDay, hijriMonth, hijriYear, weekday,
-                  ),
-                  const SizedBox(height: 16),
-
-                  // --- Search and Filter Bar ---
-                  _buildSearchAndFilterBar(provider, provider.sessions.length),
-                  if (!isLoading && provider.sessions.isNotEmpty)
-                    Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      ArabicText('تم تسجيل القرار ${provider.sessions.length - provider.pendingCount}'),
-                      FilterChip(
-                        selected: provider.pendingOnly,
-                        onSelected: (_) => provider.togglePending(),
-                        label: ArabicText('بدون قرار ${provider.pendingCount}'),
-                      ),
-                    ]),
-                  const SizedBox(height: 16),
-
-                  // --- Hearings Table Section ---
-                  if (isLoading)
-                    const Padding(
-                      padding: EdgeInsets.all(32.0),
-                      child: Center(child: CircularProgressIndicator(color: AppColors.brand800)),
-                    )
-                  else if (provider.errorMessage != null)
-                    _buildErrorState(provider.errorMessage!)
-                  else if (sessions.isEmpty && provider.pendingOnly)
-                    TextButton(onPressed: provider.togglePending,
-                      child: const ArabicText('تم تسجيل كل القرارات • عرض الكل'))
-                  else if (sessions.isEmpty)
-                    _buildEmptyState(provider)
-                  else
-                    _buildHearingsList(sessions),
-
-                  const SizedBox(height: 80), // Padding for FAB
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'fab_daily_schedule',
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AddEditSessionScreen(initialDate: provider.selectedDate),
-            ),
-          );
-        },
-        backgroundColor: AppColors.brand800,
-        elevation: 4,
-        icon: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: AppColors.secondaryGold.withValues(alpha: 0.2),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.add, color: AppColors.secondaryGoldLight, size: 20),
-        ),
-        label: const ArabicText('جلسة جديدة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
-    );
-  }
-
-  Widget _buildDualDateCard(
-    SessionProvider provider,
-    String gDay, String gMonth, String gYear,
-    String hDay, String hMonth, String hYear, String weekday
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.brand100),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.brand900.withValues(alpha: 0.04),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
+      backgroundColor: paper,
+      body: SafeArea(child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 9),
         children: [
-          // Header of card (Navigation)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_ios, size: 20),
-                color: AppColors.brand700,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _changeDate(-1, provider),
+          Row(children: [
+            IconButton(tooltip: 'اليوم السابق', onPressed: () => _changeDate(-1,p),
+              icon: const Icon(Icons.arrow_back_ios, size: 16, color: gold)),
+            Expanded(child: InkWell(onTap: () => _pickDate(p), child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(children: [
+                ArabicText(dates.first, key: const ValueKey('gregorian'), textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 17, height: 1.45, color: ink, fontWeight: FontWeight.bold)),
+                ArabicText(dates.last, key: const ValueKey('hijri'), textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Color(0xff626656), height: 1.4)),
+                HolidayStatus(date: day, compact: true),
+              ]),
+            ))),
+            IconButton(tooltip: 'اليوم التالي', onPressed: () => _changeDate(1,p),
+              icon: const Icon(Icons.arrow_forward_ios, size: 16, color: gold)),
+          ]),
+          const Divider(height: 1, color: gold),
+          const SizedBox(height: 9),
+          Row(children: [
+            Expanded(child: TextField(
+              controller: _searchController,
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                hintText: 'بحث برقم الدعوى أو الاسم',
+                hintStyle: const TextStyle(fontSize: 12),
+                prefixIcon: const Icon(Icons.search, size: 20, color: ink),
+                prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 38),
+                suffixIconConstraints: const BoxConstraints(maxWidth: 36, maxHeight: 38),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                suffixIcon: _searchController.text.isEmpty ? null : IconButton(
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () { _debounce?.cancel(); _searchController.clear(); p.search(''); }),
               ),
-              InkWell(
-                onTap: () => _pickDate(provider),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_month, size: 16, color: AppColors.secondaryGold),
-                    const SizedBox(width: 6),
-                    const ArabicText('جدول الجلسات اليومية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.brand900)),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.arrow_forward_ios, size: 20),
-                color: AppColors.brand700,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _changeDate(1, provider),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, color: AppColors.brand50),
-          ),
-          // Dates display
-          Row(
-            children: [
-              // Gregorian
-              Expanded(
-                flex: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.brand50.withValues(alpha: 0.7),
-                    border: Border.all(color: AppColors.brand100),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    children: [
-                      const ArabicText('ميلادي', style: TextStyle(fontSize: 11, color: AppColors.textLight, fontWeight: FontWeight.w500)),
-                      ArabicText(gDay, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.brand900, height: 1.2)),
-                      ArabicText(gMonth, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand700, height: 1.2)),
-                    ],
-                  ),
-                ),
-              ),
-              // Center (Weekday and Years)
-              Expanded(
-                flex: 6,
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.brand100.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.secondaryGold, shape: BoxShape.circle)),
-                          const SizedBox(width: 4),
-                          Flexible(child: HolidayStatus(date: provider.selectedDate, compact: true)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    ArabicText(weekday, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppColors.brand900)),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ArabicText('$hYear هـ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.brand700)),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: Icon(Icons.balance, size: 14, color: AppColors.secondaryGold),
-                        ),
-                        ArabicText('$gYear م', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.brand700)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              // Hijri
-              Expanded(
-                flex: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.brand800,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.brand900.withValues(alpha: 0.1),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      const ArabicText('هجري', style: TextStyle(fontSize: 11, color: AppColors.brand200, fontWeight: FontWeight.w500)),
-                      ArabicText(hDay, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white, height: 1.2)),
-                      ArabicText(hMonth, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.secondaryGoldLight, height: 1.2)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchAndFilterBar(SessionProvider provider, int sessionCount) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.brand200.withValues(alpha: 0.9)),
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  inputFormatters: const [ArabicDigitsFormatter()],
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-                  decoration: InputDecoration(
-                    hintText: 'بحث في كل الجلسات...',
-                    hintStyle: const TextStyle(color: Colors.black38, fontSize: 14),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.brand700),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 18, color: Colors.black38),
-                            onPressed: () {
-                              _debounce?.cancel();
-                              _searchController.clear();
-                              provider.search('');
-                            },
-                          )
-                        : null,
-                  ),
-                  onChanged: (value) {
-                    setState(() {});
-                    _debounce?.cancel();
-                    _debounce = Timer(
-                      const Duration(milliseconds: 250),
-                      () => provider.search(value),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: () {
+              onChanged: (value) {
+                setState(() {});
                 _debounce?.cancel();
-                _searchController.clear();
-                provider.setSelectedDate(DateTime.now());
+                _debounce = Timer(const Duration(milliseconds: 250), () => p.search(value));
               },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: AppColors.brand200),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4, offset: const Offset(0, 1))],
-                ),
-                child: Row(
-                  children: const [
-                    Icon(Icons.today, size: 18, color: AppColors.brand700),
-                    SizedBox(width: 4),
-                    ArabicText('اليوم', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.brand800)),
-                  ],
-                ),
-              ),
-            ),
+            )),
             const SizedBox(width: 8),
-            PopupMenuButton<String>(
-              enabled: !_exporting && !provider.isLoading,
-              onSelected: (value) => value == 'device_calendar'
-                  ? _addToCalendar(provider)
-                  : value == 'all_sessions_pdf'
-                      ? exportOfficeReport(context, section: 'sessions')
-                      : _export(value, provider),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'pdf', child: ArabicText('طباعة الجلسات المعروضة (PDF)')),
-                PopupMenuItem(value: 'all_sessions_pdf', child: ArabicText('طباعة كل الجلسات (PDF)')),
-                PopupMenuItem(value: 'device_calendar', child: ArabicText('إضافة إلى تقويم الجهاز')),
-                PopupMenuItem(value: 'ics', child: ArabicText('حفظ ملف التقويم (ICS)')),
-              ],
-              child: Container(
-                height: 44,
-                width: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: AppColors.brand200),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4, offset: const Offset(0, 1))],
-                ),
-                child: _exporting
-                    ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.brand800))
-                    : const Icon(Icons.ios_share, size: 18, color: AppColors.brand800),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle)),
-                const SizedBox(width: 6),
-                ArabicText(
-                  provider.searchQuery.isEmpty ? 'إجمالي القضايا المجدولة لهذا اليوم' : 'نتائج البحث',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textLight, fontWeight: FontWeight.w500),
-                ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.brand100.withValues(alpha: 0.7),
-                border: Border.all(color: AppColors.brand200.withValues(alpha: 0.5)),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(
-                children: [
-                  const ArabicText('الجلسات: ', style: TextStyle(fontSize: 12, color: AppColors.brand800, fontWeight: FontWeight.bold)),
-                  ArabicText(ArabicFormat.digits(sessionCount.toString()), style: const TextStyle(fontSize: 14, color: AppColors.brand900, fontWeight: FontWeight.w900)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHearingsList(List<Session> sessions) {
-    return Column(
-      children: [
-        // Header
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-          decoration: BoxDecoration(
-            color: AppColors.brand800,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 1))],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Row(
-                  children: const [
-                    Icon(Icons.account_balance, size: 14, color: AppColors.secondaryGoldLight),
-                    SizedBox(width: 4),
-                    ArabicText('المحكمة / الدائرة', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand50)),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 4,
-                child: const ArabicText('الموكل / الخصم', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand50)),
-              ),
-              Expanded(
-                flex: 3,
-                child: const ArabicText('القرار / السابقة', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand50)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // List
-        ...sessions.map((session) => _buildSessionCard(session)),
-      ],
-    );
-  }
-
-  Widget _buildSessionCard(Session session) {
-    // تحديد لون الإطار الجانبي بناءً على حالة الجلسة (افتراضيات بسيطة)
-    Color statusColor = AppColors.brand200;
-    if (session.decision.isNotEmpty) {
-      statusColor = AppColors.primaryOlive;
-    } else if (session.previousSession.isNotEmpty) {
-      statusColor = AppColors.accentOrange;
-    }
-
-    return Dismissible(
-      key: Key(session.id.toString()),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        decoration: BoxDecoration(
-          color: AppColors.accentRed,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      confirmDismiss: (_) async {
-        await _delete(session);
-        return false;
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.brand100),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.brand900.withValues(alpha: 0.04),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onLongPress: () => _delete(session),
-          onTap: () => _edit(session),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // الشريط الجانبي الملون
-                Container(width: 4, color: statusColor),
-
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        if (context.read<SessionProvider>().searchQuery.isNotEmpty)
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: ArabicText(
-                                'تاريخ الجلسة: ${ArabicFormat.date(session.sessionDate)}',
-                                style: const TextStyle(fontSize: 11, color: AppColors.accentRed, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 1. المحكمة والدائرة
-                            Expanded(
-                              flex: 5,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ArabicText(
-                                    session.courtName,
-                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.brand900, height: 1.2),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.brand50,
-                                      border: Border.all(color: AppColors.brand100),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: ArabicText(
-                                      session.circuit,
-                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.brand800),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  ArabicText(
-                                    'رقم ${ArabicFormat.digits(session.caseNumber)} لسنة ${ArabicFormat.digits(session.caseYear.toString())}',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.textLight, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // 2. الموكل والخصم
-                            Expanded(
-                              flex: 4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                                decoration: const BoxDecoration(
-                                  border: Border(right: BorderSide(color: AppColors.brand50)),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const ArabicText('الموكل', style: TextStyle(fontSize: 10, color: Colors.black45, fontWeight: FontWeight.w600)),
-                                    ArabicText(session.clientName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.brand900), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    const SizedBox(height: 6),
-                                    const ArabicText('الخصم', style: TextStyle(fontSize: 10, color: Colors.black45, fontWeight: FontWeight.w600)),
-                                    ArabicText(session.opponentName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textLight), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  ],
-                                ),
-                              ),
-                            ),
-
-                            // 3. القرار وتاريخ الجلسة السابقة
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (session.decision.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceContainerLow,
-                                        border: Border.all(color: AppColors.surfaceContainer),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: ArabicText(
-                                        session.decision,
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.brand800),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-
-                                  if (session.previousSession.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    const ArabicText('القرار السابق:', style: TextStyle(fontSize: 10, color: Colors.black45, fontWeight: FontWeight.w600)),
-                                    ArabicText(
-                                      session.previousSession,
-                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textLight),
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ]
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        if (session.nextHearing != null)
-                          Align(alignment: AlignmentDirectional.centerStart,
-                            child: ArabicText('الجلسة التالية: ${ArabicFormat.date(session.nextHearing!)}',
-                              style: const TextStyle(color: AppColors.primaryOlive))),
-                        if (session.hearingTask.isNotEmpty)
-                          Align(alignment: AlignmentDirectional.centerStart,
-                            child: ArabicText('المطلوب: ${session.hearingTask}',
-                              style: const TextStyle(fontWeight: FontWeight.bold))),
-                        if (session.decision.trim().isEmpty)
-                          const Align(alignment: AlignmentDirectional.centerStart,
-                            child: ArabicText('لم يُسجل القرار', style: TextStyle(color: Color(0xff975200)))),
-                        Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
-                          FilledButton(
-                            onPressed: () => showDecision(context, context.read<SessionProvider>(), session),
-                            child: ArabicText(session.decision.trim().isEmpty ? 'تسجيل القرار' : 'تعديل القرار')),
-                          TextButton(onPressed: () => _edit(session), child: const ArabicText('تعديل')),
-                          TextButton(onPressed: () => showDialog<void>(context: context,
-                            builder: (_) => CaseHistoryDialog(session: session,
-                              repository: context.read<SessionProvider>().repository)),
-                            child: const ArabicText('سجل الجلسات')),
+            OutlinedButton.icon(onPressed: () {
+              _debounce?.cancel();
+              _searchController.clear();
+              p.setSelectedDate(DateTime.now());
+            }, style: OutlinedButton.styleFrom(foregroundColor: ink,
+              padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0,38),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+              icon: const Icon(Icons.today, size: 17),
+              label: const ArabicText('اليوم', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+            if (!widget.embedded) RollExportMenu(onSelected: exportRoll),
+          ]),
+          if (_exporting || p.isLoading) const LinearProgressIndicator(minHeight: 2),
+          const SizedBox(height: 7),
+          Container(
+            decoration: BoxDecoration(color: const Color(0xfff3f1eb), borderRadius: BorderRadius.circular(6)),
+            child: Row(children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) Container(width: 1, height: 16, color: rule.color),
+                Expanded(flex: i == 1 ? 13 : 10, child: Semantics(
+                  selected: p.filter == i, button: true,
+                  child: InkWell(onTap: () => p.setFilter(p.filter == i ? 0 : i),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 36),
+                      alignment: Alignment.center,
+                      color: p.filter == i && i != 0 ? const Color(0xffe2ebdf) : null,
+                      child: Wrap(spacing: 6, alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          ArabicText(labels[i], style: const TextStyle(fontSize: 11.5, color: ink, fontWeight: FontWeight.w600)),
+                          ArabicText('${counts[i]}', style: const TextStyle(fontSize: 14, color: gold, fontWeight: FontWeight.bold)),
                         ]),
-                        if (session.notes.isNotEmpty) ...[
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Divider(height: 1, color: AppColors.brand50),
-                          ),
-                          Row(
-                            children: [
-                              const Icon(Icons.notes, size: 14, color: AppColors.brand200),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: ArabicText(
-                                  session.notes,
-                                  style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppColors.textLight),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          )
-                        ]
-                      ],
                     ),
                   ),
-                ),
+                )),
               ],
-            ),
+            ]),
           ),
+          const SizedBox(height: 10),
+          if (p.errorMessage != null) _buildErrorState(p.errorMessage!)
+          else if (sessions.isEmpty && !p.isLoading && p.filter != 0)
+            TextButton(onPressed: () => p.setFilter(0), child: const ArabicText('لا توجد نتائج • عرض الكل'))
+          else if (sessions.isEmpty && !p.isLoading) _buildEmptyState(p)
+          else if (sessions.isNotEmpty) ...[
+            Table(
+              columnWidths: widths, border: const TableBorder(verticalInside: rule),
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [TableRow(decoration: const BoxDecoration(color: ink), children: [
+                for (final label in ['الدعوى والمحكمة', 'الموكل والخصم', 'القرار'])
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                    child: ArabicText(label, textAlign: TextAlign.center, style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold, height: 1.4, fontSize: 12))),
+              ])],
+            ),
+            for (final session in sessions) _row(session, p),
+          ],
+          const SizedBox(height: 10),
+        ],
+      )),
+      bottomNavigationBar: SafeArea(top: false, child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => AddEditSessionScreen(initialDate: day, repository: p.repository))),
+            style: FilledButton.styleFrom(backgroundColor: ink, minimumSize: const Size(146,40),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+            icon: const Icon(Icons.add, color: AppColors.secondaryGoldLight),
+            label: const ArabicText('جلسة جديدة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold))),
+        ]),
+      )),
+    );
+  }
+
+  static const widths = {0: FlexColumnWidth(33), 1: FlexColumnWidth(36), 2: FlexColumnWidth(31)};
+
+  Widget line(String text, {bool strong = false, Color color = AppColors.textDark, double size = 12}) =>
+      ArabicText(text, textAlign: TextAlign.center, style: TextStyle(fontSize: size,
+        color: color, height: 1.45, fontWeight: strong ? FontWeight.bold : FontWeight.w500));
+
+  Widget _row(Session s, SessionProvider p) {
+    Widget cell(List<Widget> children) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children));
+    void decide() => showDecision(context, p, s);
+    return Dismissible(
+      key: ValueKey(s.id), direction: DismissDirection.endToStart,
+      background: Container(color: AppColors.accentRed, alignment: Alignment.centerLeft,
+        child: const Icon(Icons.delete, color: Colors.white)),
+      confirmDismiss: (_) async { await _delete(s); return false; },
+      child: InkWell(
+        onLongPress: () => _delete(s),
+        onTap: () => _details(s,p),
+        child: Container(
+          decoration: const BoxDecoration(border: Border(left: rule, right: rule, bottom: rule)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (p.searchQuery.isNotEmpty) line(ArabicFormat.date(s.sessionDate), color: gold, strong: true),
+            Table(columnWidths: widths, border: const TableBorder(verticalInside: rule),
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [TableRow(children: [
+                cell([
+                  Directionality(textDirection: TextDirection.ltr, child: ArabicText(
+                    '${s.caseNumber} / ${s.caseYear}', textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontSize: 13, height: 1.45, color: ink, fontWeight: FontWeight.bold))),
+                  if (s.courtName.isNotEmpty) line(s.courtName),
+                  if (s.circuit.isNotEmpty) line(s.circuit, size: 11.5),
+                ]),
+                cell([
+                  line(s.clientName.isEmpty ? '—' : s.clientName, strong: true),
+                  line('ضد', size: 10.5, color: gold),
+                  line(s.opponentName.isEmpty ? '—' : s.opponentName),
+                ]),
+                cell([
+                  if (s.decision.trim().isEmpty)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: ink, padding: const EdgeInsets.symmetric(horizontal: 3),
+                        side: const BorderSide(color: ink),
+                        minimumSize: const Size(0, 32),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5))),
+                      onPressed: decide,
+                      child: const Wrap(alignment: WrapAlignment.center, spacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          Icon(Icons.edit_outlined,size: 14),
+                          ArabicText('تسجيل القرار', textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, height: 1.45, fontWeight: FontWeight.bold)),
+                        ]))
+                  else InkWell(onTap: decide, child: Column(children: [
+                    line(s.decision, strong: true, color: ink),
+                    if (s.nextHearing != null) line(ArabicFormat.date(s.nextHearing!), size: 11),
+                  ])),
+                ]),
+              ])],
+            ),
+            if (s.hearingTask.isNotEmpty) Container(
+              margin: const EdgeInsetsDirectional.fromSTEB(10, 0, 8, 6),
+              padding: const EdgeInsetsDirectional.only(start: 7),
+              decoration: const BoxDecoration(border: BorderDirectional(start: BorderSide(color: gold,width: 3))),
+              child: ArabicText('المطلوب: ${s.hearingTask}',
+                style: const TextStyle(fontSize: 12, height: 1.45, fontWeight: FontWeight.w600))),
+          ]),
         ),
       ),
     );
   }
 
-  void _edit(Session session) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) =>
-        AddEditSessionScreen(session: session, initialDate: session.sessionDate)));
+  Future<void> _details(Session s, SessionProvider p) async {
+    final action = await showModalBottomSheet<String>(
+      context: context, useSafeArea: true, isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          line('رقم ${s.caseNumber} لسنة ${s.caseYear} • ${ArabicFormat.date(s.sessionDate)}', strong: true, size: 15),
+          line('${s.courtName}  ${s.circuit}', size: 14),
+          line('${s.clientName} ${s.clientCapacity} ضد ${s.opponentName} ${s.opponentCapacity}', size: 14),
+          const Divider(),
+          for (final item in [
+            ('السابقة',s.previousSession), ('المطلوب',s.hearingTask),
+            ('القرار',s.decision), ('ملاحظات',s.notes),
+          ]) if (item.$2.isNotEmpty) ArabicText('${item.$1}: ${item.$2}'),
+          if (s.nextHearing != null) ArabicText('الجلسة التالية: ${ArabicFormat.date(s.nextHearing!)}'),
+          for (final action in [
+            ('edit',Icons.edit_outlined,'تعديل'),
+            ('history',Icons.history,'سجل الجلسات'),
+            ('decision',Icons.balance,s.decision.isEmpty ? 'تسجيل القرار' : 'تعديل القرار'),
+          ]) ListTile(leading: Icon(action.$2), title: ArabicText(action.$3),
+            onTap: () => Navigator.pop(ctx, action.$1)),
+        ]),
+      )),
+    );
+    if (!mounted) return;
+    if (action == 'edit') {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => AddEditSessionScreen(
+        session: s, initialDate: s.sessionDate, repository: p.repository)));
+    } else if (action == 'history') {
+      showDialog<void>(context: context, builder: (_) => CaseHistoryDialog(session: s, repository: p.repository));
+    } else if (action == 'decision') {
+      showDecision(context, p, s);
+    }
   }
 
   Widget _buildEmptyState(SessionProvider provider) {
@@ -925,4 +544,22 @@ class _DailyScheduleScreenState extends State<DailyScheduleScreen> {
       ),
     );
   }
+}
+
+class RollExportMenu extends StatelessWidget {
+  final ValueChanged<String> onSelected;
+  const RollExportMenu({super.key, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'مشاركة وطباعة',
+    icon: const Icon(Icons.share_outlined, color: AppColors.primaryOlive, size: 22),
+    onSelected: onSelected,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'pdf', child: ArabicText('طباعة الجلسات المعروضة (PDF)')),
+                PopupMenuItem(value: 'all_sessions_pdf', child: ArabicText('طباعة كل الجلسات (PDF)')),
+                PopupMenuItem(value: 'device_calendar', child: ArabicText('إضافة إلى تقويم الجهاز')),
+                PopupMenuItem(value: 'ics', child: ArabicText('حفظ ملف التقويم (ICS)')),
+              ],
+  );
 }

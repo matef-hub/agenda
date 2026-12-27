@@ -1,3 +1,4 @@
+import 'package:agenda/core/theme/reading_size.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:agenda/core/widgets/app_lock.dart';
 import 'package:agenda/core/theme/app_theme.dart';
@@ -42,7 +43,8 @@ class PreviewRepository extends SessionRepository {
   ) async => HearingSuggestion.group(data);
 }
 
-Session previewSession() => Session(
+Session previewSession({DateTime? next}) => Session(
+  nextHearing: next,
   id: 1,
   courtName: 'محكمة القاهرة',
   circuit: 'الدائرة ٥ مدني',
@@ -106,6 +108,19 @@ void main() {
     }
   });
 
+  test('Reading preference survives restart and respects system size', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => ReadingSize.index.value = 1);
+    for (final i in [0, 1, 2]) {
+      await ReadingSize.save(i);
+      ReadingSize.index.value = -1;
+      await ReadingSize.load();
+      expect(ReadingSize.index.value, i);
+      final scale = ReadingScaler(const TextScaler.linear(1.25), ReadingSize.factors[i]);
+      expect(scale.scale(12), closeTo(15 * ReadingSize.factors[i], 0.01));
+    }
+  });
+
   for (final size in [
     const Size(390, 844),
     const Size(360, 640),
@@ -119,10 +134,21 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final provider = SessionProvider(
-          repository: PreviewRepository([previewSession()]),
+          repository: PreviewRepository([
+            previewSession().copyWith(clientName: 'أحمد منصور', opponentName: 'سامح علي',
+              hearingTask: 'مذكرة دفاع', courtName: 'شرق الإسكندرية', circuit: '٢٤ مدني', decision: ''),
+            previewSession(next: DateTime(2027, 1, 10)).copyWith(id: 2, caseNumber: '482', courtName: 'محكمة الرمل',
+              circuit: '٣ إيجارات', clientName: 'منى عادل', opponentName: 'كريم حسن', decision: 'تأجيل للإعلان'),
+            previewSession(next: DateTime(2027, 1, 17)).copyWith(id: 3, caseNumber: '876', courtName: 'غرب الإسكندرية',
+              circuit: '٧ عمال', clientName: 'عادل سالم', opponentName: 'شركة النور', decision: 'حجز للحكم'),
+            previewSession().copyWith(id: 4, caseNumber: '345', courtName: 'محكمة المنتزه',
+              circuit: '٢ أسرة', clientName: 'سارة محمود', opponentName: 'عمر نبيل', decision: ''),
+            previewSession(next: DateTime(2027, 1, 24)).copyWith(id: 5, caseNumber: '210', courtName: 'الإسكندرية',
+              circuit: '٥ تجاري', clientName: 'حسن يوسف', opponentName: 'عمرو فؤاد', decision: 'للمذكرات'),
+          ]),
           autoLoad: false,
         );
-        provider.setSelectedDate(DateTime(2026, 10, 24));
+        provider.setSelectedDate(DateTime(2026, 12, 27));
         final key = GlobalKey();
         await tester.pumpWidget(
           RepaintBoundary(
@@ -134,20 +160,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
         expect(
-          find.text('المحكمة / الدائرة', skipOffstage: false),
+          find.text('الدعوى والمحكمة', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('الموكل / الخصم', skipOffstage: false),
+          find.text('الموكل والخصم', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('القرار / السابقة', skipOffstage: false),
+          find.text('القرار', skipOffstage: false),
           findsOneWidget,
         );
         expect(
-          find.text('رقم ١٢٣٤ لسنة ٢٠٢٦', skipOffstage: false),
+          find.text('١٢٣٤ / ٢٠٢٦', skipOffstage: false),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

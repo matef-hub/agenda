@@ -14,15 +14,17 @@ class SessionProvider extends ChangeNotifier {
   String _query = '';
   DateTime _selectedDate = ArabicFormat.day(DateTime.now());
   SessionRepository get repository => _repository;
-  bool _pendingOnly = false;
-  bool get pendingOnly => _pendingOnly;
+  int _filter = 0;
+  int get filter => _filter;
+  bool get pendingOnly => _filter == 2;
   int get pendingCount => _sessions.where((s) => s.decision.trim().isEmpty).length;
-  List<Session> get visibleSessions => _pendingOnly
-      ? _sessions.where((s) => s.decision.trim().isEmpty).toList() : sessions;
-  void togglePending() {
-    _pendingOnly = !_pendingOnly;
+  List<Session> get visibleSessions => _filter == 0 ? sessions :
+      _sessions.where((s) => s.decision.trim().isEmpty == pendingOnly).toList();
+  void setFilter(int filter) {
+    _filter = filter;
     _notify();
   }
+  void togglePending() => setFilter(pendingOnly ? 0 : 2);
   List<Session> get sessions => List.unmodifiable(_sessions);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -35,13 +37,13 @@ class SessionProvider extends ChangeNotifier {
   }
   void setSelectedDate(DateTime date) {
     _selectedDate = ArabicFormat.day(date);
-    _pendingOnly = false;
+    _filter = 0;
     _query = '';
     loadSessions();
   }
 
   void search(String query) {
-    _pendingOnly = false;
+    _filter = 0;
     _query = query.trim();
     loadSessions();
   }

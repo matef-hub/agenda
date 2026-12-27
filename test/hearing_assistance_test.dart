@@ -73,9 +73,8 @@ Finder field(String label) {
   if (label == 'الدائرة') return find.byType(TextFormField).at(3);
   if (label == 'اسم الموكل') return find.byType(TextFormField).at(4);
   if (label == 'اسم الخصم') return find.byType(TextFormField).at(5);
-  if (label == 'الجلسة السابقة') return find.byType(TextFormField).at(9);
-  if (label == 'القرار الحالي') return find.byType(TextFormField).at(10);
-  if (label == 'ملاحظات') return find.byType(TextFormField).at(11);
+  if (label == 'القرار الحالي') return find.byType(TextFormField).at(9);
+  if (label == 'ملاحظات') return find.byType(TextFormField).at(10);
   return find.byType(TextFormField).first;
 }
 
@@ -298,7 +297,7 @@ void main() {
         findsOneWidget,
       );
       expect(value(tester, 'القرار الحالي'), isEmpty);
-      expect(value(tester, 'الجلسة السابقة'), isEmpty);
+      expect(find.text('إضافة جلسة سابقة'), findsOneWidget);
       await tester.enterText(field('اسم الموكل'), 'موكل معدل');
       await tester.enterText(field('القرار الحالي'), 'قرار الجلسة الجديدة');
       await tester.tap(find.text('حفظ الجلسة'));
@@ -493,6 +492,27 @@ void main() {
     expect(provider.visibleSessions, isEmpty);
     expect(provider.sessions.single.decision, 'حكم برفض الدعوى');
     expect(provider.pendingCount, 0);
+  });
+
+  testWidgets('Separate historical date and decision persist together on save', (tester) async {
+    await openForm(tester, repository);
+    await lookup(tester, number: '٤٠١');
+    await tester.tap(find.text('إضافة جلسة سابقة'));
+    await tester.pumpAndSettle();
+    final inputs = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await tester.enterText(inputs.first, '١٣/١٠/٢٠٢٦');
+    await tester.enterText(inputs.last, 'تأجيل لتقديم المستندات');
+    await tester.tap(find.text('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حفظ الجلسة'));
+    await waitFor(tester, () => find.byType(AddEditSessionScreen).evaluate().isEmpty);
+    await tester.runAsync(() async {
+      final prior = (await repository.getSessionsForDate(DateTime(2026, 10, 13))).single;
+      expect(prior.decision, 'تأجيل لتقديم المستندات');
+      final history = await repository.caseHistory(prior);
+      expect(history.length, 2);
+      expect(history.first.decision, isEmpty);
+    });
   });
 
   testWidgets('Suggestions only appear for new hearings', (tester) async {

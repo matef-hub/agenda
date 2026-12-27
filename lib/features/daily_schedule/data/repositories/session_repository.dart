@@ -89,10 +89,26 @@ class SessionRepository {
   }
 
   Future<int> saveHearing(Session session, {bool allowDuplicate = false,
-      DateTime? expectedUpdate}) async {
+      DateTime? expectedUpdate, bool allowPriorDuplicate = false, DateTime? priorDate, String priorDecision = ''}) async {
+    if (priorDate != null && (priorDecision.trim().isEmpty ||
+        !ArabicFormat.day(priorDate).isBefore(ArabicFormat.day(session.sessionDate)))) {
+      throw ArgumentError('أدخل قرارًا وتاريخًا أسبق من الجلسة الحالية');
+    }
     final db = await _dbHelper.database;
     return db.transaction((txn) async {
       final row = session.toMap();
+      Future<void> addPrior(int group) async {
+        if (priorDate == null) return;
+        final previous = session.toMap()..remove('id')..remove('parent_id');
+        final now = DateTime.now().toIso8601String();
+        previous.addAll({
+          'session_date': ArabicFormat.dateKey(priorDate), 'case_id': group,
+          'previous_session': '', 'hearing_task': '', 'notes': '',
+          'decision': priorDecision.trim(), 'created_at': now, 'updated_at': now,
+        });
+        if (!allowPriorDuplicate) await _checkDay(txn, Session.fromMap(previous));
+        await txn.insert('sessions', previous);
+      }
       if (session.id != null) {
         final old = await txn.query('sessions', where: 'id = ?', whereArgs: [session.id]);
         if (old.isEmpty) return 0;
@@ -115,6 +131,7 @@ class SessionRepository {
         if (original.sessionDate != session.sessionDate || original.decision != session.decision) {
           await _syncChild(txn, session);
         }
+        await addPrior(original.caseId ?? original.id!);
         return txn.update('sessions', row, where: 'id = ?', whereArgs: [session.id]);
       }
       if (!allowDuplicate) await _checkDay(txn, session);
@@ -129,6 +146,7 @@ class SessionRepository {
       if (row['case_id'] == null) {
         await txn.update('sessions', {'case_id': id}, where: 'id = ?', whereArgs: [id]);
       }
+      await addPrior(row['case_id'] as int? ?? id);
       return id;
     });
   }
@@ -216,6 +234,56 @@ class SessionRepository {
       whereArgs: [session.caseId ?? session.id],
       orderBy: 'session_date DESC, id DESC');
     return rows.map(Session.fromMap).toList();
+  }
+
+  // Move a selected hearing together with its linked adjournments.
+  // A fresh negative key cannot collide with SQLite's future positive row IDs.
+  Future<void> regroup(Session anchor, Session selected, {required bool separate}) async {
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      final target = anchor.caseId;
+      final source = selected.caseId;
+      if (target == null || source == null || selected.id == null ||
+          (target == source) != separate) {
+        throw StateError('Invalid selection');
+      }
+      final current = await txn.query('sessions', where: 'id = ? AND case_id = ?',
+        whereArgs: [anchor.id, target]);
+      final rows = await txn.query('sessions', where: 'case_id = ?', whereArgs: [source]);
+      final entry = Session.fromMap(rows.singleWhere((r) => r['id'] == selected.id));
+      if (current.isEmpty || entry.updatedAt != selected.updatedAt ||
+          Session.fromMap(current.single).updatedAt != anchor.updatedAt) {
+        throw StateError('Reload history');
+      }
+      if (!separate && (ArabicFormat.normalize(entry.caseNumber.trim()) !=
+          ArabicFormat.normalize(anchor.caseNumber.trim()) ||
+          entry.caseYear.toString() != anchor.caseYear.toString())) {
+        throw StateError('Different case number');
+      }
+      final ids = <int>{entry.id!};
+      int before;
+      do {
+        before = ids.length;
+        for (final row in rows) {
+          final id = row['id'] as int;
+          final parent = row['parent_id'] as int?;
+          if (parent != null && (ids.contains(id) || ids.contains(parent))) {
+            ids.addAll([id, parent]);
+          }
+        }
+      } while (ids.length != before);
+      if (separate && ids.contains(anchor.id)) {
+        throw ArgumentError('لا يمكن فصل جلسات مرتبطة بقرار تأجيل واحد');
+      }
+      final destination = separate
+          ? (await txn.rawQuery('SELECT MIN(0, MIN(case_id)) - 1 AS n FROM sessions')).single['n'] as int
+          : target;
+      final now = DateTime.now().toIso8601String();
+      for (final row in rows.where((r) => ids.contains(r['id']))) {
+        await txn.update('sessions', {'case_id': destination, 'updated_at': now},
+          where: 'id = ?', whereArgs: [row['id']]);
+      }
+    });
   }
 
   Future<Session?> following(int id) async {
