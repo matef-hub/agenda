@@ -72,19 +72,16 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
   bool _isSaving = false;
   late final _repository = widget.repository ?? SessionRepository();
   final _sections = List.generate(4, (_) => GlobalKey());
-  final _expanded = [true, true, true, false];
-  int _step = 0;
+  int? _step;
   static const _labels = ['الدعوى', 'المحكمة', 'الأطراف', 'التفاصيل'];
   static const _ink = AppColors.primaryOlive;
 
-  void _go(int step) {
+  void _go(int? step) {
     FocusScope.of(context).unfocus();
-    setState(() {
-      _step = step;
-      _expanded[step] = true;
-    });
+    setState(() => _step = step);
+    if (step == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _step != step) return;
       Scrollable.ensureVisible(_sections[step].currentContext!,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero : const Duration(milliseconds: 210),
@@ -92,21 +89,15 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
     });
   }
 
-  Widget _section(int index, String title, List<Widget> children) => Focus(
+  void _toggle(int index) => _go(_step == index ? null : index);
+
+  Widget _section(int index, String title, List<Widget> children) =>
+      Column(
     key: _sections[index],
-    canRequestFocus: false,
-    onFocusChange: (active) {
-      if (active && mounted && index != _step) setState(() => _step = index);
-    },
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
       InkWell(
-        onTap: () {
-          if (!_expanded[index]) {
-            _go(index);
-          } else {
-            setState(() => _expanded[index] = false);
-          }
-        },
+        onTap: () => _toggle(index),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(children: [
@@ -114,15 +105,15 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
             const SizedBox(width: 7),
             Expanded(child: ArabicText(title, style: const TextStyle(fontSize: 13,
               color: _ink, fontWeight: FontWeight.bold))),
-            Icon(_expanded[index] ? Icons.expand_less : Icons.expand_more, size: 19),
+            Icon(_step == index ? Icons.expand_less : Icons.expand_more, size: 19),
           ]),
         ),
       ),
-      Visibility(visible: _expanded[index], maintainState: true,
+      Visibility(visible: _step == index, maintainState: true,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
       const SizedBox(height: 5),
       const Divider(height: 1, color: Color(0xffd9d7c7)),
-    ]),
+    ],
   );
 
   void _lookupKeyChanged() {
@@ -387,7 +378,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
           Material(color: Colors.white, child: Row(children: [
             for (var i = 0; i < _labels.length; i++)
               Expanded(child: Semantics(selected: _step == i, button: true,
-                child: InkWell(onTap: () => _go(i),
+                child: InkWell(onTap: () => _toggle(i),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -478,11 +469,11 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
           Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Row(children: [
               TextButton(onPressed: _isSaving ? null : _close, child: const ArabicText('إلغاء')),
-              if (_step < 3)
+              if (_step != _labels.length - 1)
                 Expanded(child: OutlinedButton(
-                  onPressed: _isSaving ? null : () => _go(_step + 1),
+                  onPressed: _isSaving ? null : () => _go((_step ?? -1) + 1),
                   style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                  child: const ArabicText('التالي', style: TextStyle(fontSize: 13)))),
+                  child: ArabicText(_step == null ? 'ابدأ' : 'التالي', style: const TextStyle(fontSize: 13)))),
               const SizedBox(width: 8),
               Expanded(flex: 2, child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: _ink,

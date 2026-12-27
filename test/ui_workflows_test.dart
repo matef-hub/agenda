@@ -241,12 +241,22 @@ void main() {
     await tester.pumpWidget(RepaintBoundary(key: key, child: host(
       AddEditSessionScreen(initialDate: DateTime(2026, 12, 27), repository: repository))));
     await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.byIcon(Icons.expand_less), findsNothing);
     await capture('steps');
+    await tester.tap(find.text('ابدأ'));
+    await tester.pumpAndSettle();
     final number = find.byKey(const ValueKey('رقم الدعوى'));
     await tester.enterText(number, '١٢٣٤');
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('التالي'));
       await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.expand_less), findsOneWidget);
+      expect(number, findsNothing);
+      if (i == 0) {
+        expect(find.byKey(const ValueKey('اسم المحكمة')), findsOneWidget);
+        await capture('court');
+      }
     }
     await tester.tap(find.text('الأطراف'));
     await tester.pumpAndSettle();
@@ -258,7 +268,16 @@ void main() {
     await tester.tap(find.text('الدعوى'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextFormField>(number).controller!.text, '١٢٣٤');
+    expect(find.text('صفة خاصة'), findsNothing);
+    await tester.tap(find.text('أطراف الخصومة'));
+    await tester.pumpAndSettle();
+    expect(number, findsNothing);
     expect(find.text('صفة خاصة'), findsOneWidget);
+    expect(find.byIcon(Icons.expand_less), findsOneWidget);
+    await capture('parties');
+    await tester.tap(find.text('الأطراف'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -283,6 +302,8 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الدعوى'));
       await tester.pumpAndSettle();
       final number = find.byType(TextFormField).first;
       await tester.enterText(number, '١٢٣٤');
