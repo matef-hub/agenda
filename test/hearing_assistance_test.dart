@@ -496,7 +496,7 @@ void main() {
 
   testWidgets('Separate historical date and decision persist together on save', (tester) async {
     await openForm(tester, repository);
-    await tester.enterText(field('رقم الدعوى'), '٤٠١');
+    await lookup(tester, number: '٤٠١');
     await tester.tap(find.text('إضافة جلسة سابقة'));
     await tester.pumpAndSettle();
     final inputs = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));

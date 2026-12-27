@@ -43,7 +43,8 @@ class PreviewRepository extends SessionRepository {
   ) async => HearingSuggestion.group(data);
 }
 
-Session previewSession() => Session(
+Session previewSession({DateTime? next}) => Session(
+  nextHearing: next,
   id: 1,
   courtName: 'محكمة القاهرة',
   circuit: 'الدائرة ٥ مدني',
@@ -136,13 +137,13 @@ void main() {
           repository: PreviewRepository([
             previewSession().copyWith(clientName: 'أحمد منصور', opponentName: 'سامح علي',
               hearingTask: 'مذكرة دفاع', courtName: 'شرق الإسكندرية', circuit: '٢٤ مدني', decision: ''),
-            previewSession().copyWith(id: 2, caseNumber: '482', courtName: 'محكمة الرمل',
+            previewSession(next: DateTime(2027, 1, 10)).copyWith(id: 2, caseNumber: '482', courtName: 'محكمة الرمل',
               circuit: '٣ إيجارات', clientName: 'منى عادل', opponentName: 'كريم حسن', decision: 'تأجيل للإعلان'),
-            previewSession().copyWith(id: 3, caseNumber: '876', courtName: 'غرب الإسكندرية',
+            previewSession(next: DateTime(2027, 1, 17)).copyWith(id: 3, caseNumber: '876', courtName: 'غرب الإسكندرية',
               circuit: '٧ عمال', clientName: 'عادل سالم', opponentName: 'شركة النور', decision: 'حجز للحكم'),
             previewSession().copyWith(id: 4, caseNumber: '345', courtName: 'محكمة المنتزه',
               circuit: '٢ أسرة', clientName: 'سارة محمود', opponentName: 'عمر نبيل', decision: ''),
-            previewSession().copyWith(id: 5, caseNumber: '210', courtName: 'الإسكندرية',
+            previewSession(next: DateTime(2027, 1, 24)).copyWith(id: 5, caseNumber: '210', courtName: 'الإسكندرية',
               circuit: '٥ تجاري', clientName: 'حسن يوسف', opponentName: 'عمرو فؤاد', decision: 'للمذكرات'),
           ]),
           autoLoad: false,
@@ -159,6 +160,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
         expect(
           find.text('الدعوى والمحكمة', skipOffstage: false),
           findsOneWidget,
@@ -172,7 +175,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('٢٠٢٦ / ١٢٣٤', skipOffstage: false),
+          find.text('١٢٣٤ / ٢٠٢٦', skipOffstage: false),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

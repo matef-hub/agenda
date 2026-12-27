@@ -232,11 +232,12 @@ class _JudicialAgendaShellState extends State<JudicialAgendaShell> {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Column(children: [
         Row(children: [
-          const Expanded(child: ArabicText('الأجندة القضائية', style: TextStyle(
+          const Expanded(child: Row(children: [Flexible(child: ArabicText('الأجندة القضائية', style: TextStyle(
             fontFamily: 'Amiri', fontSize: 21, height: 1.25,
             fontWeight: FontWeight.bold, color: AppColors.primaryOlive))),
-          const Icon(Icons.balance, color: Color(0xff987b2c), size: 23),
-          const SizedBox(width: 18),
+          SizedBox(width: 10),
+          Icon(Icons.balance, color: Color(0xff987b2c), size: 23),
+          ])),
           IconButton(tooltip: 'الإعدادات', color: AppColors.primaryOlive,
             icon: const Icon(Icons.settings_outlined, size: 22),
                 onPressed: () async {

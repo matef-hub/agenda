@@ -403,7 +403,7 @@ class DailyScheduleScreenState extends State<DailyScheduleScreen> {
               children: [TableRow(children: [
                 cell([
                   Directionality(textDirection: TextDirection.ltr, child: ArabicText(
-                    '${s.caseYear} / ${s.caseNumber}', textDirection: TextDirection.ltr,
+                    '${s.caseNumber} / ${s.caseYear}', textDirection: TextDirection.ltr,
                     style: const TextStyle(fontSize: 13, height: 1.45, color: ink, fontWeight: FontWeight.bold))),
                   if (s.courtName.isNotEmpty) line(s.courtName),
                   if (s.circuit.isNotEmpty) line(s.circuit, size: 11.5),
