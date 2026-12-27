@@ -451,9 +451,9 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
           onChanged: () => _dirty = true,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
+              10,
+              10,
+              10,
               100,
             ), // padding bottom for buttons
             child: Column(children: [
@@ -462,7 +462,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                 0,
                 'تاريخ الجلسة',
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -525,14 +525,14 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
 
               // --- 2. Court & Lawsuit Details ---
               _collapsible(
                 1,
                 'بيانات المحكمة والدعوى',
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -601,7 +601,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
                 3,
                 'تفاصيل إضافية',
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -672,7 +672,7 @@ class _AddEditSessionScreenState extends State<AddEditSessionScreen> {
 
         // --- Bottom Action Bar ---
         bottomNavigationBar: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.95),
             border: const Border(top: BorderSide(color: AppColors.brand100)),

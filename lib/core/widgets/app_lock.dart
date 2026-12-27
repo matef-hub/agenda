@@ -90,18 +90,22 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     }
   }
 
+  bool _background = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    // A screenshot toolbar can take focus while the app stays visible.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (_background) return;
+      _background = true;
       _generation++;
       _password.clear();
       setState(() {
         _locked = true;
         _checking = true;
       });
-    } else if (state == AppLifecycleState.resumed) {
+    } else if (_background && state == AppLifecycleState.resumed) {
+      _background = false;
       _check();
     }
   }

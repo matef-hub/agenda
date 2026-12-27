@@ -29,9 +29,10 @@ class AppTheme {
         foregroundColor: AppColors.textDark,
         elevation: 0,
         centerTitle: true,
+        toolbarHeight: 48,
         titleTextStyle: TextStyle(
           fontFamily: 'Amiri',
-          fontSize: 24,
+          fontSize: 19,
           fontWeight: FontWeight.bold,
           color: AppColors.textDark,
         ),
