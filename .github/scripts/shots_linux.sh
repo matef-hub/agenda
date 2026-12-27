@@ -47,17 +47,13 @@ shot() { import -window root -crop "${W}x${H}+0+0" +repage "$OUT/$1.png"; md5sum
 
 shot 01-home
 
-# The four shell sections live in a horizontal page view: drag it three times
-# to reach التوكيلات، المحضرين، أعمال إدارية.
-i=2
-for step in 1 2 3; do
-  xdotool mousemove 380 470 mousedown 1
-  for x in 340 300 260 220 180 140 100 60; do
-    xdotool mousemove "$x" 470
-    sleep 0.06
+# The four shell sections are tapped from their titles in the header row.
+n=2
+for y in 58 78; do
+  for x in 371 274 175 68; do
+    xdotool mousemove "$x" "$y" click 1
+    sleep 4
+    shot "$(printf '0%d-tap-x%d-y%d' "$n" "$x" "$y")"
+    n=$((n + 1))
   done
-  xdotool mouseup 1
-  sleep 6
-  shot "0$i-section$step"
-  i=$((i + 1))
 done
