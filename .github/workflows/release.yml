@@ -3,18 +3,22 @@ name: Release APK
 # Builds the signed release APK (one file for every phone), captures real
 # screenshots from the app on an emulator, and publishes the GitHub Release.
 on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml]
   workflow_dispatch:
     inputs:
       tag:
         description: 'Release tag, must start with v (e.g. v1.0.0)'
         required: true
-        default: 'v1.3.0'
+        default: 'v1.3.1'
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release agenda v1.3.1'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -54,6 +58,8 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
 
+      - run: flutter analyze
+      - run: flutter test
       - name: Build the signed release APK
         run: flutter build apk --release
 
@@ -90,6 +96,7 @@ jobs:
           retention-days: 30
 
   screenshots:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -131,6 +138,7 @@ jobs:
 
   publish:
     needs: [build, screenshots]
+    if: always() && needs.build.result == 'success' && (needs.screenshots.result == 'success' || needs.screenshots.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -141,6 +149,7 @@ jobs:
           path: dist
 
       - uses: actions/download-artifact@v4
+        if: needs.screenshots.result == 'success'
         with:
           name: agenda-screenshots
           path: shots
@@ -151,6 +160,7 @@ jobs:
           path: info
 
       - name: Put the screenshots in the repo
+        if: needs.screenshots.result == 'success'
         run: |
           set -euo pipefail
           mkdir -p docs/screenshots
@@ -168,7 +178,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || 'v1.3.1' }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -178,6 +188,8 @@ jobs:
           NOTES=/tmp/notes.md
           {
             echo "## الجلسات $VERSION"
+            echo
+            echo "تبدأ شاشة إضافة الجلسة وتعديلها بكل الأقسام مغلقة. اضغط على التبويب أو عنوان القسم لفتحه وحده. تظل البيانات المكتوبة محفوظة عند التنقل بين الأقسام، ويفتح التطبيق قسم الدعوى إذا كانت بياناتها المطلوبة ناقصة عند الحفظ."
             echo
             echo "ملف تثبيت واحد موقّع. احفظ نسخة احتياطية وثبّت التحديث فوق النسخة السابقة دون حذفها."
             echo
