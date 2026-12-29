@@ -67,7 +67,7 @@ Widget host(Widget child) => MaterialApp(
 );
 
 Finder field(String label) =>
-    find.byKey(ValueKey(label == 'القرار الحالي' ? 'القرار الصادر' : label));
+    find.byKey(ValueKey(label == 'القرار الحالي' ? 'القرار الصادر' : label), skipOffstage: false);
 
 String value(WidgetTester tester, String label) =>
     tester.widget<TextFormField>(field(label)).controller!.text;
@@ -123,7 +123,12 @@ Future<void> openForm(
   await tester.pumpAndSettle();
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('تفاصيل إضافية'));
+  expect(find.byType(TextFormField), findsNothing);
+  await selectStep(tester, 'الدعوى');
+}
+
+Future<void> selectStep(WidgetTester tester, String tab) async {
+  await tester.tap(find.text(tab));
   await tester.pumpAndSettle();
 }
 
@@ -187,6 +192,7 @@ void main() {
     await openForm(tester, repository);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
+    await selectStep(tester, 'المحكمة');
     await tester.enterText(field('اسم المحكمة'), 'محكمة');
     await tester.tap(find.text('بيانات المحكمة والدعوى').first);
     await tester.pumpAndSettle();
@@ -194,6 +200,7 @@ void main() {
     await tester.tap(find.text('بيانات المحكمة والدعوى').first);
     await tester.pumpAndSettle();
     expect(value(tester, 'اسم المحكمة'), 'محكمة');
+    await selectStep(tester, 'الأطراف');
     await tester.enterText(field('صفة الموكل'), 'مست');
     await waitFor(tester, () => find.text('مستأنف').evaluate().isNotEmpty);
     expect(find.text('مستأنف'), findsOneWidget);
@@ -303,8 +310,11 @@ void main() {
         findsOneWidget,
       );
       expect(value(tester, 'القرار الحالي'), isEmpty);
-      expect(find.text('إضافة جلسة سابقة'), findsOneWidget);
+
+      await selectStep(tester, 'الأطراف');
       await tester.enterText(field('اسم الموكل'), 'موكل معدل');
+      await selectStep(tester, 'التفاصيل');
+      expect(find.text('إضافة جلسة سابقة'), findsOneWidget);
       await tester.enterText(field('القرار الحالي'), 'قرار الجلسة الجديدة');
       await tester.tap(find.text('حفظ الجلسة'));
       await waitFor(
@@ -328,8 +338,11 @@ void main() {
     (tester) async {
       await tester.runAsync(() => repository.insertSession(hearing()));
       await openForm(tester, repository);
+      await selectStep(tester, 'المحكمة');
       await tester.enterText(field('اسم المحكمة'), 'محكمة مكتوبة يدويًا');
+      await selectStep(tester, 'التفاصيل');
       await tester.enterText(field('القرار الحالي'), 'قرار جديد مكتوب');
+      await selectStep(tester, 'الدعوى');
       await lookup(tester);
       await tester.tap(find.text('استخدام هذه البيانات'));
       await tester.pumpAndSettle();
@@ -437,6 +450,8 @@ void main() {
       findsOneWidget,
     );
     for (final label in ['اسم المحكمة', 'الدائرة', 'اسم الموكل', 'اسم الخصم']) {
+      if (label == 'اسم المحكمة') await selectStep(tester, 'المحكمة');
+      if (label == 'اسم الموكل') await selectStep(tester, 'الأطراف');
       await tester.enterText(field(label), 'يدوي');
     }
     await tester.tap(find.text('حفظ الجلسة'));
@@ -503,6 +518,7 @@ void main() {
   testWidgets('Separate historical date and decision persist together on save', (tester) async {
     await openForm(tester, repository);
     await lookup(tester, number: '٤٠١');
+    await selectStep(tester, 'التفاصيل');
     await tester.tap(find.text('إضافة جلسة سابقة'));
     await tester.pumpAndSettle();
     final inputs = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
